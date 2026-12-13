@@ -9,3 +9,4 @@ __pycache__/
 _vizdoom.ini
 output.log
 .venv/
+/cnn_diagnostics_out

@@ -81,7 +81,7 @@ It writes to `docs/cnn_vision/<scenario>/` and prints which action the agent pic
 - **`--warmup-steps`** sets how many steps the agent plays before the frame is captured.
 - **Reproducibility:** with the same `--seed` (default 0) and the same model, a re-run gives the same frame. A newer model checkpoint plays differently, so it captures a different frame.
 
-**This needs the separate [`visualize_NNs_VC`](https://github.com/anirban94das/visualize_NNs_VC) project**, which holds the actual implementations of the techniques. Clone it next to this repo (as `../visualize_NNs_VC_`), or point `--viz-repo` / the `VISUALIZE_NNS_REPO` environment variable at it. `visualize_cnn_vision.py` only loads and calls that project's `visualize_cnn_diagnostics.py`, unmodified. All the DOOM-specific parts live on this side: finding the scenario's model, letting the agent play to the frame, and naming the buttons.
+The techniques are implemented in `visualize_cnn_diagnostics.py`. `visualize_cnn_vision.py` adds the DOOM-specific parts on top: finding the scenario's model, letting the agent play to the frame, and naming the buttons. No extra setup is needed beyond `requirements.txt`.
 
 ## Setup
 
@@ -267,8 +267,9 @@ ablation.py                       Reward-shaping ablation harness: runs one
                                    logs/ablation_history.jsonl - sandboxed
                                    away from real training state)
 visualize_cnn_vision.py           "What the CNN sees" images (occlusion,
-                                   saliency, deconvnet) for a trained model;
-                                   uses the separate visualize_NNs_VC project
+                                   saliency, deconvnet) for a trained model
+visualize_cnn_diagnostics.py      The Zeiler & Fergus techniques used by the
+                                   above (also runs standalone)
 docs/cnn_vision/                  Committed output of the above, shown in
                                    the "What the CNN sees" section
 viz_renders/                      Gitignored output of train_ui.py's

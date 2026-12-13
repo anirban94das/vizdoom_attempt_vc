@@ -86,22 +86,17 @@ These are things to look for, not results yet:
 
 ## Tools
 
-The two projects stay separate.
+Both scripts are in this repo.
 
-**The techniques** live in the separate project `visualize_NNs_VC_` (`E:\Code_Base\visualize_NNs_VC_\`, [GitHub](https://github.com/anirban94das/visualize_NNs_VC)):
+**The techniques** are in `visualize_cnn_diagnostics.py`: deconvnet reconstruction (incl. top-k strongest activations), occlusion sensitivity for each action's probability and the value estimate, and vanilla/guided saliency, for an SB3 NatureCNN `CnnPolicy`.
 
-| Script | What it does |
-|---|---|
-| `visualize_cnn_diagnostics.py` | Deconvnet reconstruction (incl. top-k strongest activations), occlusion sensitivity for each action's probability and the value estimate, and vanilla/guided saliency, for an SB3 NatureCNN `CnnPolicy` |
-| `zf_viz.py` | From-scratch reimplementation of the same three techniques; documented in that project's `README_zf_viz.md` |
-
-**The DOOM side** is `visualize_cnn_vision.py` in this repo. It loads `visualize_cnn_diagnostics.py` by file path, without modifying or copying it, and calls its functions:
+**The DOOM side** is `visualize_cnn_vision.py`. It imports `visualize_cnn_diagnostics.py` and calls its functions:
 - `build_from_saved_model`
 - `deconv_reconstruct` / `plot_deconv`
 - `occlusion_sensitivity` / `plot_occlusion`
 - `saliency_map` / `plot_saliency`
 
-It adds only what that project can't know about:
+It adds the DOOM-specific parts:
 - **Scenario lookup:** any scenario key, or `doom_<MAP>`, resolves to its env and its `models/latest/` file.
 - **The agent plays to the frame:** for `--warmup-steps N` steps, so the frame is a situation it actually reaches rather than a random one.
 - **Button names:** `ATTACK`, `MOVE_LEFT`, ... in the plots instead of "action 3".
@@ -111,9 +106,7 @@ python visualize_cnn_vision.py --scenario defend_the_line --warmup-steps 30     
 python visualize_cnn_vision.py --scenario basic --technique occlusion saliency guided
 ```
 
-The other project is found via `--viz-repo`, then the `VISUALIZE_NNS_REPO` environment variable, then the sibling folder `../visualize_NNs_VC_`. With the same seed and model, the captured frame is reproducible. Verified 2026-12-11: the occlusion and deconv images it produces are pixel-identical to an earlier run on the same frames.
-
-`zf_viz.py` isn't used by this repo and wasn't re-checked.
+With the same seed and model, the captured frame is reproducible. Verified 2026-12-11: the occlusion and deconv images it produces are pixel-identical to an earlier run on the same frames.
 
 ### First results
 

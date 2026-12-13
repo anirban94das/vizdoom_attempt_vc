@@ -4,11 +4,8 @@ Zeiler & Fergus (2014) style diagnostics - occlusion sensitivity, gradient
 saliency, deconvnet reconstruction - for a model under models/latest/, on a
 frame the trained agent itself reached by playing the scenario.
 
-The visualization techniques are NOT implemented here: they're consumed,
-unmodified, from the separate visualize_NNs_VC_ project's
-visualize_cnn_diagnostics.py (loaded read-only by file path at runtime, see
-load_diagnostics). This script only supplies the DOOM-specific parts that
-project knows nothing about:
+The techniques themselves live in visualize_cnn_diagnostics.py (this repo).
+This script adds the DOOM-specific parts on top:
   - resolving a scenario key to its env factory and model file,
   - letting the trained agent play up to the captured frame (--warmup-steps),
   - naming each action by its ViZDoom buttons (ATTACK, MOVE_LEFT, ...).
@@ -17,17 +14,13 @@ project knows nothing about:
     python visualize_cnn_vision.py --scenario basic --technique occlusion saliency
     python visualize_cnn_vision.py --scenario doom_E1M1 --warmup-steps 200
 
-Default output: docs/cnn_vision/<scenario>/. Location of the other project:
---viz-repo, else $VISUALIZE_NNS_REPO, else the sibling folder
-../visualize_NNs_VC_. Single-process (one env, CPU by default), so it can
-run alongside training. basic_audio (screen+audio Dict observation) isn't
+Default output: docs/cnn_vision/<scenario>/. Single-process (one env, CPU
+by default), so it can run alongside training. basic_audio (screen+audio Dict observation) isn't
 supported - the diagnostics assume a pure stacked-frame CNN input.
 """
 
 import argparse
 import importlib
-import importlib.util
-import os
 import sys
 from pathlib import Path
 
@@ -36,32 +29,10 @@ import torch
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
 
 import model_io
+import visualize_cnn_diagnostics as diagnostics
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-DEFAULT_VIZ_REPO = PROJECT_ROOT.parent / "visualize_NNs_VC_"
-DIAGNOSTICS_FILE = "visualize_cnn_diagnostics.py"
 N_STACK = 4  # matches train_common's VecFrameStack(n_stack=4)
-
-
-def load_diagnostics(viz_repo: Path):
-    """Imports visualize_NNs_VC_/visualize_cnn_diagnostics.py as a module by
-    file path - no sys.path change and nothing copied, so that project stays
-    the single, unmodified source of the techniques."""
-    path = viz_repo / DIAGNOSTICS_FILE
-    if not path.is_file():
-        sys.exit(
-            f"Can't find {path}.\nThis script uses the separate visualize_NNs_VC_ project. "
-            "Clone it next to this repo, or pass --viz-repo / set VISUALIZE_NNS_REPO."
-        )
-    spec = importlib.util.spec_from_file_location("visualize_cnn_diagnostics", path)
-    module = importlib.util.module_from_spec(spec)
-    # Don't leave a __pycache__/ behind in the other project's folder.
-    previous, sys.dont_write_bytecode = sys.dont_write_bytecode, True
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.dont_write_bytecode = previous
-    return module
 
 
 def resolve_scenario(scenario: str, skill: int):
@@ -130,11 +101,8 @@ def main() -> None:
                         help="Conv layer for deconv (0=8x8, 1=4x4, 2=3x3; default 2).")
     parser.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
     parser.add_argument("--out-dir", default=None, help="Default: docs/cnn_vision/<scenario>/.")
-    parser.add_argument("--viz-repo", default=os.environ.get("VISUALIZE_NNS_REPO", str(DEFAULT_VIZ_REPO)),
-                        help="Path to the visualize_NNs_VC_ project (default: $VISUALIZE_NNS_REPO or ../visualize_NNs_VC_).")
     args = parser.parse_args()
 
-    diagnostics = load_diagnostics(Path(args.viz_repo))
     make_env_fn, env_kwargs, default_model = resolve_scenario(args.scenario, args.skill)
     model_path = Path(args.model) if args.model else default_model
     if not model_path.exists():
@@ -169,7 +137,7 @@ def main() -> None:
         if technique in args.technique:
             result = diagnostics.saliency_map(diag, frame01, target="action", guided=guided)
             # plot_saliency titles by index ("<tag>: action 2"); carry the
-            # button name in the tag instead of changing the other project.
+            # button name in the tag.
             tag = f"{technique} ({labels[result['action_idx']]})"
             diagnostics.plot_saliency(result, frame_cpu, out_dir / f"{technique}_action.png", tag)
     print(f"Images in {out_dir}")

@@ -15,11 +15,9 @@ so it can run alongside training/ablation without that concern.
 
 "Visualize Model" is the one feature NOT run as a subprocess: it loads the
 selected level's saved policy and renders its actual CNN architecture with
-visualtorch in a background thread (see _render_cnn). This used to shell out
-to a standalone visualize_PPO_model.py script; that script (along with the
-more general Zeiler & Fergus CNN-diagnostics tooling) now lives in the
-separate visualize_NNs_VC_ project, so this UI keeps only the minimal
-"what does the CNN that plays DOOM look like" capability, inlined.
+visualtorch in a background thread (see _render_cnn). The deeper Zeiler &
+Fergus diagnostics ("what the CNN sees") are a separate CLI script,
+visualize_cnn_vision.py, not part of this UI.
 
 "Auto-Train..." runs a chosen set of levels back-to-back, one at a time,
 reusing the same single train-subprocess slot as "Start Training" (so the
