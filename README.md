@@ -36,7 +36,7 @@ Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_c
 | `armor_change_bonus` | Net `ARMOR` delta per step | 0.5 (full levels) |
 | `exploration_cell_size` | (knob, not a bonus) size of an exploration grid cell in map units | 32 ≈ one Doom grid tile |
 
-Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every train script accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`), plus PPO stability guards `--ent-coef` / `--target-kl`.
+Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every train script accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`), plus PPO stability guards `--ent-coef` / `--target-kl`, and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
 
 ### Policy architecture
 
@@ -323,7 +323,7 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 6 | **Game-variable HUD vector alongside pixels** (`HEALTH`, ammo, kills…) via `MultiInputPolicy` | Stops the CNN having to learn to read on-screen numbers; reuses `basic_audio`'s Dict-obs plumbing |
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Behavior-cloning warm start from human play** (ViZDoom `SPECTATOR` mode → supervised pretrain → PPO) | Skips the random-wandering phase; bridges supervised learning and RL |
-| 9 | **Experiment hygiene** — eval-episode MP4s, `--seed` flag, leaderboard from `training_history.jsonl` | Keeps many experiments comparable |
+| 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), leaderboard from `training_history.jsonl` | Keeps many experiments comparable |
 
 1, 2, and 3 are implemented. 1 and 2 haven't been exercised end-to-end against a full scenario on this machine yet — try `python ablation.py --scenario basic --timesteps 20000` with nothing else training/watching. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python scenarios/train_*.py` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters and learned to shoot (see Status). Suggested next moves: train `health_gathering` (needed before `health_gathering_supreme` can warm-start), retrain `deadly_corridor` from its baseline with the fixed kill credit, then item 4.
 

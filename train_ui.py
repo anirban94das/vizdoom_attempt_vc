@@ -499,6 +499,23 @@ class TrainingLauncher(tk.Tk):
             description = KNOB_DESCRIPTIONS[key]
             Tooltip(label_widget, description)
             Tooltip(entry_widget, description)
+
+        # Seed sits in the free cell after the nine knobs. Not reset when the
+        # level changes (it's a run setting, not a per-level default), and also
+        # passed to Run Ablation when filled in.
+        seed_row, seed_col = divmod(len(REWARD_KNOBS), KNOBS_PER_ROW)
+        seed_label = ttk.Label(rewards_frame, text="Seed  ⓘ")
+        seed_label.grid(row=seed_row * 2, column=seed_col, padx=6, pady=(4 if seed_row else 0, 0), sticky="w")
+        self.seed_var = tk.StringVar(value="")
+        seed_entry = ttk.Entry(rewards_frame, textvariable=self.seed_var, width=10)
+        seed_entry.grid(row=seed_row * 2 + 1, column=seed_col, padx=6)
+        seed_help = (
+            "Optional whole number. Same seed + fresh model = a repeatable run (close, not "
+            "bit-for-bit: GPU and parallel envs add tiny drift). Blank = random. A resumed "
+            "run starts a new random stream. Also used by Run Ablation (blank = its default 0)."
+        )
+        Tooltip(seed_label, seed_help)
+        Tooltip(seed_entry, seed_help)
         self._on_level_changed()
 
         ablation_frame = ttk.LabelFrame(self, text="Reward-shaping ablation", padding=10)
@@ -583,17 +600,29 @@ class TrainingLauncher(tk.Tk):
             args += [flag, str(value)]
         return args
 
+    def _seed_args(self) -> list[str]:
+        """The Seed field as ["--seed", N], or [] when blank. Raises
+        ValueError on anything that isn't a whole number."""
+        raw = self.seed_var.get().strip()
+        if not raw:
+            return []
+        try:
+            return ["--seed", str(int(raw))]
+        except ValueError:
+            raise ValueError(f"'Seed' must be a whole number or blank, got {raw!r}") from None
+
     def _start_training(self) -> None:
         if self.process is not None:
             return
 
         try:
             reward_args = self._reward_args()
+            seed_args = self._seed_args()
         except ValueError as exc:
-            messagebox.showerror("Invalid reward value", str(exc))
+            messagebox.showerror("Invalid value", str(exc))
             return
 
-        command = [self.python_exe, *LEVELS[self.level_var.get()], *reward_args]
+        command = [self.python_exe, *LEVELS[self.level_var.get()], *reward_args, *seed_args]
         self._append_log(f"$ {' '.join(command)}\n")
 
         self.process = subprocess.Popen(
@@ -632,9 +661,17 @@ class TrainingLauncher(tk.Tk):
             )
             return
 
+        try:
+            seed_args = self._seed_args()
+        except ValueError as exc:
+            messagebox.showerror("Invalid value", str(exc))
+            return
+
         level = self.level_var.get()
         key = SCENARIO_KEYS[level]
-        command = [self.python_exe, "ablation.py", "--scenario", key, "--timesteps", str(timesteps)]
+        command = [
+            self.python_exe, "ablation.py", "--scenario", key, "--timesteps", str(timesteps), *seed_args
+        ]
         self._append_log(f"$ {' '.join(command)}\n")
 
         self.process = subprocess.Popen(

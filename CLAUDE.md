@@ -40,9 +40,11 @@ python scenarios/train_doom_level.py --map MAP01
 #   --kill-reward-bonus --hit-reward-bonus --exploration-bonus-per-cell
 #   --exploration-cell-size --weapon-pickup-bonus --damage-dealt-bonus
 #   --damage-taken-penalty --health-change-bonus --armor-change-bonus
-# plus PPO stability guards --ent-coef / --target-kl (defaults are SB3's,
-# except deadly_corridor's 0.01/0.03 — see its docstring)
+# plus PPO stability guards --ent-coef / --target-kl (target_kl defaults to
+# 0.03 everywhere; deadly_corridor also sets ent_coef 0.01 — see its docstring)
+# and --seed N (default: random) to make a fresh run repeatable
 python scenarios/train_deadly_corridor.py --kill-reward-bonus 30.0
+python scenarios/train_basic.py --seed 0
 
 # Watch training progress (reward/loss curves) — all scenarios' runs show
 # up side by side since they share logs/tensorboard
@@ -186,7 +188,7 @@ Brainstormed after the scenario roadmap was fully implemented. Not commitments; 
 6. **Game-variable "HUD" vector alongside pixels.** Feed a small normalized vector (`HEALTH`, `AMMO*`, `KILLCOUNT`, selected weapon, …) read off `env.unwrapped.game` into a `MultiInputPolicy` next to the screen, so the CNN doesn't have to learn to read on-screen numbers. Reuses `basic_audio_env.py`'s Dict-observation plumbing.
 7. **Option B groundwork as a logging pipeline first.** Before any LLM enters the control loop, build the text state summary it would consume (health, ammo, enemies visible via the labels buffer, explored-cell count, position) plus a screenshot every N steps, and log those to disk during training. Lets prompts and LLM latency be prototyped offline against real trajectories (LM Studio + Gemma pattern from `gemma-web-agent`); the same summarizer becomes the live feed later.
 8. **Behavior-cloning warm start from human play.** Record 10–15 min of a human playing a scenario in ViZDoom `SPECTATOR` mode, convert to (obs, action) pairs through the same preprocessing pipeline, pretrain the `CnnPolicy` with supervised cross-entropy, then hand off to PPO. Cuts the random-wandering phase; bridges supervised learning and RL conceptually.
-9. **Experiment hygiene.** `VecVideoRecorder` MP4s of eval episodes; a `--seed` flag threaded through `make_vec_env`/`PPO`; a small leaderboard page rendered from `training_history.jsonl` per scenario. Low individual value, compounds once (2) produces many runs.
+9. **Experiment hygiene.** `VecVideoRecorder` MP4s of eval episodes; ~~a `--seed` flag threaded through `make_vec_env`/`PPO`~~ (done 2026-12-13: `train_common.build_parser` adds `--seed`, `run_training` falls back to `args.seed` when no explicit `seed=` is passed, the seed is printed and written as `"seed"` on every recap/unshaped_eval history line, and `train_ui.py` has a Seed field passed to both Start Training and Run Ablation); a small leaderboard page rendered from `training_history.jsonl` per scenario. Low individual value, compounds once (2) produces many runs.
 
 ### Design notes for items 6–8 (the three the project owner wants to pursue)
 

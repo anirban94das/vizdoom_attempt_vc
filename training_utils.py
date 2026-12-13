@@ -56,10 +56,13 @@ class EpisodeRecapCallback(BaseCallback):
         "weapons_picked_up",
     )
 
-    def __init__(self, scenario: str, history_path: Path, verbose: int = 0) -> None:
+    def __init__(
+        self, scenario: str, history_path: Path, seed: int | None = None, verbose: int = 0
+    ) -> None:
         super().__init__(verbose)
         self.scenario = scenario
         self.history_path = Path(history_path)
+        self.seed = seed  # recorded on the history line (None = unseeded run)
         self._episodes: list[dict[str, float]] = []
 
     def _on_step(self) -> bool:
@@ -103,6 +106,7 @@ class EpisodeRecapCallback(BaseCallback):
             "kind": "recap",
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "scenario": self.scenario,
+            "seed": self.seed,
             "cumulative_timesteps": self.model.num_timesteps,
             "episodes_this_run": n,
         }
@@ -202,10 +206,12 @@ class UnshapedEvalCallback(BaseCallback):
         eval_freq: int,
         n_eval_episodes: int = 5,
         n_stack: int = 4,
+        seed: int | None = None,
         verbose: int = 0,
     ) -> None:
         super().__init__(verbose)
         self.scenario = scenario
+        self.seed = seed  # recorded on the history line (None = unseeded run)
         self.make_env_fn = make_env_fn
         self.unshaped_env_kwargs = unshaped_env_kwargs
         self.history_path = Path(history_path)
@@ -248,6 +254,7 @@ class UnshapedEvalCallback(BaseCallback):
             "kind": "unshaped_eval",
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "scenario": self.scenario,
+            "seed": self.seed,
             "cumulative_timesteps": int(self.num_timesteps),
             "n_eval_episodes": self.n_eval_episodes,
         }

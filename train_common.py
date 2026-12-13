@@ -109,7 +109,7 @@ def build_parser(
 ) -> argparse.ArgumentParser:
     """Parser with the nine reward-shaping flags (defaults per scenario;
     anything not named in reward_defaults is off) plus the PPO stability
-    guards. Scenario scripts that need extra flags (e.g. train_doom_level.py's
+    guards and --seed. Scenario scripts that need extra flags (e.g. train_doom_level.py's
     --map/--skill) add them onto the returned parser."""
     parser = argparse.ArgumentParser()
     for key, flag in REWARD_KNOB_FLAGS:
@@ -117,6 +117,12 @@ def build_parser(
         parser.add_argument(flag, type=float, default=reward_defaults.get(key, fallback))
     parser.add_argument("--ent-coef", type=float, default=ent_coef)
     parser.add_argument("--target-kl", type=float, default=target_kl)
+    parser.add_argument(
+        "--seed", type=int, default=None,
+        help="Seed for the envs and PPO, so a fresh run can be repeated (default: random). "
+             "Runs track each other closely but not bit-for-bit (GPU + parallel envs), and "
+             "a resumed run starts a new random stream rather than continuing the old one.",
+    )
     return parser
 
 
@@ -158,13 +164,18 @@ def run_training(
     training_utils.py): every eval_freq real timesteps it plays
     n_eval_episodes deterministic episodes with every reward-shaping knob at
     0.0, so there's always a shaping-invariant score to compare runs by.
-    seed and history_path exist mainly for ablation.py, which needs
-    reproducible short runs and a history file separate from real training's.
+    seed: an explicit argument wins (ablation.py passes one); otherwise
+    args.seed from build_parser's --seed; otherwise None (random). It's
+    printed and recorded on every history line. history_path exists mainly
+    for ablation.py, which needs a history file separate from real training's.
     """
+    if seed is None:
+        seed = getattr(args, "seed", None)
     model_path = Path(model_path)
     history_path = Path(history_path)
     print(f"Reward shaping: {env_kwargs}")
     print(f"PPO stability guards: ent_coef={args.ent_coef}, target_kl={args.target_kl}")
+    print(f"Seed: {seed if seed is not None else 'random (pass --seed N to repeat a run)'}")
     print(f"PPO hyperparameters (Atari-style): n_steps={PPO_HYPERPARAMS['n_steps']}, "
           f"batch_size={PPO_HYPERPARAMS['batch_size']}, n_epochs={PPO_HYPERPARAMS['n_epochs']}, "
           f"clip_range={PPO_HYPERPARAMS['clip_range']}")
@@ -192,6 +203,7 @@ def run_training(
     recap_callback = EpisodeRecapCallback(
         scenario=scenario,
         history_path=history_path,
+        seed=seed,
     )
     eval_callback = UnshapedEvalCallback(
         scenario=scenario,
@@ -201,6 +213,7 @@ def run_training(
         eval_freq=max(eval_freq // N_ENVS, 1),
         n_eval_episodes=n_eval_episodes,
         n_stack=n_stack,
+        seed=seed,
         verbose=1,
     )
 
