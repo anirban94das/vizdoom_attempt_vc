@@ -2,7 +2,7 @@
 
 Usage:
     python export_model.py basic
-    python export_model.py deadly_corridor --out D:/backups/corridor_v1.zip
+    python export_model.py deadly_corridor --out backups/corridor_v1.zip
     python export_model.py doom_E1M1
 
 The output is the scenario's models/latest/*.zip with export metadata

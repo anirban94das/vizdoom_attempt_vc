@@ -191,8 +191,8 @@ python scenarios/watch_all.py --list                             # which levels 
 Export / import a trained model (what the UI buttons run):
 
 ```powershell
-python export_model.py deadly_corridor --out D:\backups\corridor_v1.zip
-python import_model.py D:\backups\corridor_v1.zip --scenario deadly_corridor
+python export_model.py deadly_corridor --out backups/corridor_v1.zip
+python import_model.py backups/corridor_v1.zip --scenario deadly_corridor
 python export_model.py doom_E1M1               # full levels use doom_<MAP> keys
 ```
 
