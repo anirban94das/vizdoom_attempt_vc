@@ -15,7 +15,8 @@ All 12 single-player scenarios and full-game levels are **implemented**; trainin
   - `defend_the_line`: ~200k+ steps, about 11 real kills per episode. It shoots, but its score plateaued after ~100k steps and it still dies every episode.
   - `deadly_corridor`: the baseline run climbed `ep_rew_mean` from -88 to +151 over 950k steps. The reward-shaped follow-up, however, learned to **never shoot** — it farmed kill bonuses from monsters killing each other (see Known gotchas). The bonus is fixed; that model still needs retraining from the baseline.
   - `simpler_basic` and `rocket_basic` have saved models that haven't been evaluated yet.
-- **Implemented, not yet trained:** `defend_the_center`, `health_gathering`, `health_gathering_supreme`, `my_way_home`, `predict_position`, `take_cover`, and `basic_audio` (screen+sound observation — needs a working OpenAL device, untested).
+  - `basic_audio` (screen+sound observation) ran ~50k steps — enough to confirm OpenAL works on this machine, not enough to learn (unshaped score -208).
+- **Implemented, not yet trained:** `defend_the_center`, `health_gathering`, `health_gathering_supreme`, `my_way_home`, `predict_position`, `take_cover`.
 
 `python scenarios/watch_all.py --list` shows which levels currently have a model.
 - **Full DOOM / DOOM II levels:** any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `scenarios/train_doom_level.py --map`. Works out of the box with the Freedoom WADs bundled with `vizdoom`; auto-detects a real `doom.wad`/`doom2.wad` dropped into `wads/` (see `wads/README.md`) if you own the games.
@@ -307,6 +308,7 @@ configs/                          Auto-generated per-process ZDoom ini files
 - **`gymnasium.wrappers.ResizeObservation` silently drops a size-1 channel dim.** It *declares* an output shape of `(84, 84, 1)` but internally calls `cv2.resize`, which returns `(84, 84)` for single-channel input — the declared and actual shapes disagree, and this breaks `VecFrameStack` downstream. Fixed by resizing the plain 2D grayscale image (`keep_dim=False`), then explicitly restoring the channel dim with `ReshapeObservation(env, (84, 84, 1))`.
 - **Some scenario cfgs declare `screen_format = GRAY8`** (`rocket_basic`, `simpler_basic`), which arrives single-channel and would crash the grayscale step. `envs/common.py` forces `RGB24` at `gym.make` time for every scenario (a no-op for the rest).
 - **The full-game cfgs enable ViZDoom's audio buffer**, which requires a working OpenAL device and fails at `DoomGame.init()` without one. `envs/doom_level_env.py` disables audio (and automap) buffers; only `basic_audio` keeps audio on, intentionally.
+- **Known, unfixed (2026-12-14): training is slower than it should be and can freeze at startup.** Adding parallel workers currently makes each one *slower* (a benchmark measured 911 → 196 → 89 steps/s at 1 / 2 / 4 workers), and a run can occasionally hang before its first step with every worker idle. If a training run shows no progress within about a minute, stop it and relaunch. The unshaped eval score is also not seeded yet, so expect it to swing by ~100 points between evaluations on short runs. See `CLAUDE.md` → "Open issues".
 - **Doom's `KILLCOUNT` also counts monsters killed by other monsters (infighting).** The old kill bonus paid per `KILLCOUNT` increase, and in `deadly_corridor` the enemies shoot each other across the corridor, so the shaped agent learned to never fire (0% `ATTACK`) and still collect about one kill bonus per episode. Fixed by `KillCreditTracker` in `envs/common.py`: a kill only counts if the agent dealt damage in the last 8 agent steps. Runs before 2026-12-10 were paid for raw kills.
 
 ## Future enhancements (1-3 done, rest ideas)
@@ -324,8 +326,12 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Behavior-cloning warm start from human play** (ViZDoom `SPECTATOR` mode → supervised pretrain → PPO) | Skips the random-wandering phase; bridges supervised learning and RL |
 | 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), leaderboard from `training_history.jsonl` | Keeps many experiments comparable |
+| 10 | **Fix parallel env scaling** — first test: `timeBeginPeriod(1)` in each worker | Workers currently slow each other down; likely the biggest speed-up available |
+| 11 | **Fix the multi-worker startup freeze** — capture where workers block, then serialize engine startup | Any run can currently hang before its first step |
+| 12 | **Seed the unshaped eval** | Makes ablation comparisons meaningful on short runs |
+| 13 | **Slim worker processes** (~535 MB each today) | Frees ~5 GB at 12 workers |
 
-1, 2, and 3 are implemented. 1 and 2 haven't been exercised end-to-end against a full scenario on this machine yet — try `python ablation.py --scenario basic --timesteps 20000` with nothing else training/watching. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python scenarios/train_*.py` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters and learned to shoot (see Status). Suggested next moves: train `health_gathering` (needed before `health_gathering_supreme` can warm-start), retrain `deadly_corridor` from its baseline with the fixed kill credit, then item 4.
+1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the unseeded eval (item 12) adds ~100 points of noise. Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python scenarios/train_*.py` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters and learned to shoot (see Status). Suggested next moves: train `health_gathering` (needed before `health_gathering_supreme` can warm-start), retrain `deadly_corridor` from its baseline with the fixed kill credit, then item 4.
 
 ## Related workspace projects
 
