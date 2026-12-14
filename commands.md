@@ -1,7 +1,7 @@
 # Commands: how to run this project
 
 A short guide to running this project on Windows from PowerShell. Run every command
-from the repo root (`E:\Code_Base\vizdoom_clone_project_vibecoded`). The scripts use
+from the repo root (the folder that holds this file). The scripts use
 relative paths such as `models/`, `logs/` and `configs/`, so they break if you start
 them from another folder.
 
