@@ -37,6 +37,7 @@ scenarios/watch_all.py for the same thing from the terminal.
 Run with: .venv\\Scripts\\python.exe train_ui.py
 """
 
+import os
 import queue
 import subprocess
 import sys
@@ -46,6 +47,11 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 PROJECT_ROOT = Path(__file__).resolve().parent
+
+# Child scripts write to a pipe (read into the log pane), and Python block-buffers
+# piped stdout (~8 KB) - so prints and SB3's rollout tables would only show up in
+# big bursts, or not until the process exits. Unbuffered output streams live.
+CHILD_ENV = {**os.environ, "PYTHONUNBUFFERED": "1"}
 
 # Level -> the command (script + any extra args) to launch training. Values
 # are argument lists (not bare script names) because the full-level entries
@@ -628,6 +634,7 @@ class TrainingLauncher(tk.Tk):
         self.process = subprocess.Popen(
             command,
             cwd=PROJECT_ROOT,
+            env=CHILD_ENV,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -677,6 +684,7 @@ class TrainingLauncher(tk.Tk):
         self.process = subprocess.Popen(
             command,
             cwd=PROJECT_ROOT,
+            env=CHILD_ENV,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -885,6 +893,7 @@ class TrainingLauncher(tk.Tk):
         self.watch_process = subprocess.Popen(
             command,
             cwd=PROJECT_ROOT,
+            env=CHILD_ENV,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

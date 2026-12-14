@@ -1,0 +1,50 @@
+{
+  "scenario": "basic",
+  "timesteps": 20000,
+  "seed": 0,
+  "eval_episodes": 10,
+  "knob_sets": {
+    "no_shaping": {
+      "kill_reward_bonus": 0.0,
+      "hit_reward_bonus": 0.0,
+      "exploration_bonus_per_cell": 0.0,
+      "weapon_pickup_bonus": 0.0,
+      "damage_dealt_bonus": 0.0,
+      "damage_taken_penalty": 0.0,
+      "health_change_bonus": 0.0,
+      "armor_change_bonus": 0.0
+    },
+    "scenario_defaults": {
+      "kill_reward_bonus": 0.0,
+      "hit_reward_bonus": 0.0,
+      "exploration_bonus_per_cell": 0.0,
+      "weapon_pickup_bonus": 0.0,
+      "damage_dealt_bonus": 0.0,
+      "damage_taken_penalty": 0.0,
+      "health_change_bonus": 0.0,
+      "armor_change_bonus": 0.0
+    }
+  },
+  "results": {
+    "no_shaping": {
+      "mean_reward": -30.7,
+      "kills": 0.8,
+      "credited_kills": 0.8,
+      "hits": 0.8,
+      "damage_dealt": 10.5,
+      "damage_taken": 0.0,
+      "cells_explored": 1.0,
+      "weapons_picked_up": 0.0
+    },
+    "scenario_defaults": {
+      "mean_reward": -157.5,
+      "kills": 0.5,
+      "credited_kills": 0.5,
+      "hits": 0.5,
+      "damage_dealt": 6.5,
+      "damage_taken": 0.0,
+      "cells_explored": 1.0,
+      "weapons_picked_up": 0.0
+    }
+  }
+}

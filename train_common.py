@@ -254,13 +254,20 @@ def run_training(
         )
         reset_num_timesteps = True
 
-    model.learn(
-        total_timesteps=total_timesteps,
-        tb_log_name=scenario,
-        callback=[checkpoint_callback, recap_callback, eval_callback],
-        reset_num_timesteps=reset_num_timesteps,
-    )
-    model.save(model_path)
+    # Close the SubprocVecEnv even if learn() raises: its N_ENVS workers (and
+    # their vizdoom.exe engines) otherwise outlive the run. ablation.py calls
+    # run_training repeatedly in one process, so without this every finished
+    # knob-set left ~N_ENVS idle workers (~0.5 GB each) alive for the rest.
+    try:
+        model.learn(
+            total_timesteps=total_timesteps,
+            tb_log_name=scenario,
+            callback=[checkpoint_callback, recap_callback, eval_callback],
+            reset_num_timesteps=reset_num_timesteps,
+        )
+        model.save(model_path)
+    finally:
+        vec_env.close()
 
 
 def run_watch(
