@@ -47,6 +47,20 @@ The fix: a kill now only counts if the agent itself damaged something in the sec
 
 Closing the loophole wasn't enough, though. Retrained from scratch in December 2026, the agent again ended up never shooting. So we tested a "player" that does nothing but hold the forward key: it scores about 1,039 points, while pressing random buttons scores about -43. A kill is only worth 20. In other words, running past everyone may simply be the best-paid strategy we've offered. If we want it to fight, the rewards probably have to change.
 
+### A lesson in doing nothing
+
+`health_gathering` drops the agent on an acid floor and pays one point for every moment it stays alive. The first version learned to **stand perfectly still**. Doing nothing still earned 284 points, and once the agent settled on that, it stopped trying anything else.
+
+Three changes fixed it together:
+
+- **Pay only for medkits.** Standing still now earns nothing.
+- **Reward staying curious.** A small bonus for not always picking the same action keeps the agent experimenting for longer.
+- **Shrink the numbers.** Big rewards made the "how well am I doing?" part of the network drown out the "what should I do?" part, so rewards are now scaled down during training.
+
+The last two weren't enough by themselves: one run in three still ended up standing still. With all three, every one of our three test runs got the top score or close to it.
+
+### Stopping and continuing
+
 Every scenario **auto-resumes**: each training script checks for a single model file under `models/latest/` on startup and continues from it if present, otherwise starts fresh. Training periodically overwrites that same file (~every 10k steps) rather than keeping numbered checkpoints — so there's always exactly one "current" model per scenario. As a safety net, the best-scoring model so far is kept separately in `models/best/`, in case later training makes the agent worse (it appears after about 50k steps of training).
 
 ## What the network actually looks like
@@ -93,13 +107,13 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 - `train_ui.py`'s "Visualize Model" button draws a picture of the network's architecture (layers/shapes) straight from the trained model, not part of training itself
 - `visualize_cnn_vision.py` — makes pictures of which parts of the screen the network pays attention to (see "What the CNN sees" in `README.md`)
 - `tests/` — automatic checks for the training code: `python -m unittest discover -s tests -t .`
-- `models/latest/` — the one live model file per level; `models/best/` — the best-scoring one so far; `models/backups/` — what Import replaced; `exports/` — default Export destination
+- `models/latest/` — the one live model file per level (not included when you download the project from GitHub, so train a level or import a model first); `models/best/` — the best-scoring one so far; `models/backups/` — what Import replaced; `exports/` — default Export destination
 - `wads/` — where to put `doom.wad` / `doom2.wad` if you own them (Freedoom is the built-in fallback)
 - `CLAUDE.md` — much deeper technical writeup (gotchas already solved, performance tuning already applied, exact file responsibilities) if you want to go further
 
 ## What's next on the roadmap
 
-Everything is implemented; most of it hasn't *trained* yet. `defend_the_line` still has to learn to aim, and for `deadly_corridor` we first need to decide whether it should fight or just reach the end. The plan: run each remaining scenario end-to-end (roughly easiest-first: `my_way_home` → `take_cover` → `predict_position` → the basic variants) and confirm the reward curve trends upward, tuning each level's reward-shaping defaults as results come in. Then the big one: full DOOM levels (`E1M1` onward), which is also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
+Everything is implemented; most of it hasn't *trained* yet. `defend_the_line` still has to learn to aim, and for `deadly_corridor` we first need to decide whether it should fight or just reach the end. Next up for `defend_the_line` is trying two of the changes that helped `health_gathering`: staying curious and shrinking the numbers. After that, the plan is to run each remaining scenario end-to-end (roughly easiest-first: `my_way_home` → `take_cover` → `predict_position`, plus `defend_the_center` and the basic variants) and confirm the reward curve trends upward, tuning each level's reward-shaping defaults as results come in. Then the big one: full DOOM levels (`E1M1` onward), which is also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
 
 ## Future enhancements (ideas on the shelf)
 
