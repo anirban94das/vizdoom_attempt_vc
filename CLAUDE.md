@@ -75,7 +75,8 @@ python export_model.py doom_E1M1                 # full levels: doom_<MAP>
 python ablation.py --scenario deadly_corridor --timesteps 20000
 python ablation.py --scenario health_gathering --knobs my_knobsets.json
 
-# Tests (stdlib unittest; CPU only, one test starts a single ViZDoom engine)
+# Tests (stdlib unittest; CPU only, one test starts a single ViZDoom engine).
+# GitHub also runs them on every pull request: .github/workflows/tests.yml
 python -m unittest discover -s tests -t .
 
 # Desktop launcher: pick any of the 14 levels, edit reward-shaping values,

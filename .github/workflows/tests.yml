@@ -1,0 +1,36 @@
+# Runs the test suite on every pull request and on main.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    # Windows, like the development machine: the UI tests use taskkill.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+      # The CPU build of torch: the runner has no GPU, and it's a much smaller download.
+      - name: Install dependencies
+        shell: bash
+        run: |
+          torch=$(grep '^torch==' requirements.txt | tr -d '\r' | cut -d+ -f1)
+          grep -vE '^(torch==|--extra-index-url)' requirements.txt > requirements-ci.txt
+          pip install "$torch" --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-ci.txt
+      - name: Run the tests
+        run: python -m unittest discover -s tests -t . -v
