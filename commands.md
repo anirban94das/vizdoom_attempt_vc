@@ -83,7 +83,6 @@ python train.py doom_E1M1 --skill 3
 
 Useful flags:
 ```powershell
-python train.py health_gathering --game-reward-scale 0 --health-change-bonus 0 --health-pickup-bonus 1  # pay only for medkits
 python train.py basic --seed 0                        # a repeatable run
 python train.py deadly_corridor --kill-reward-bonus 30  # change a reward-shaping value
 ```

@@ -10,13 +10,13 @@ The agent is a CNN policy trained with **PPO** (via `stable-baselines3`) directl
 
 All 12 single-player scenarios and full-game levels are **implemented**; training progress varies per scenario:
 
-- **Trained and performing well:** `basic` (single room, one monster).
+- **Trained and performing well:** `basic` (single room, one monster) and `health_gathering` (survives to the time limit, the maximum score of 2100).
 - **Trained, with caveats:**
   - `defend_the_line`: ~200k+ steps, about 11 real kills per episode. **That is no better than holding down fire:** over the same 20 episodes, the saved model and a policy that only presses ATTACK got identical results (game score 10.7, 13.1 hits). It hasn't shown any aiming yet.
   - `deadly_corridor`: **the current model never shoots; it plays exactly like a policy that only runs forward.** An early unshaped baseline climbed `ep_rew_mean` from -88 to +151 over 950k steps. The reward-shaped follow-up farmed kill bonuses from monsters killing each other (see Known gotchas). With that fixed, a 301k-step retrain from random weights on 2026-12-11 (the baseline file is missing from this machine) still ended with 0 hits per episode. This may be what the rewards favour rather than failed training: see "Running past the enemies pays" below.
   - `simpler_basic` and `rocket_basic` have saved models that haven't been evaluated yet.
   - `basic_audio` (screen+sound observation) ran ~50k steps — enough to confirm OpenAL works on this machine, not enough to learn (unshaped score -208).
-- **Implemented, not yet trained:** `defend_the_center`, `health_gathering`, `health_gathering_supreme`, `my_way_home`, `predict_position`, `take_cover`, and all full DOOM / DOOM II levels.
+- **Implemented, not yet trained:** `defend_the_center`, `health_gathering_supreme`, `my_way_home`, `predict_position`, `take_cover`, and all full DOOM / DOOM II levels.
 
 Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `train.py doom_<MAP>`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
 
@@ -34,13 +34,13 @@ Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_c
 | `weapon_pickup_bonus` | First acquisition of each `WEAPON0`–`9` slot per episode | 15 (`deadly_corridor`, full levels) |
 | `damage_dealt_bonus` | Each `DAMAGECOUNT` point (distinguishes solid hits from grazes) | off by default everywhere |
 | `damage_taken_penalty` | Each `DAMAGE_TAKEN` point (subtracted) | 0.5 (`take_cover`) |
-| `health_change_bonus` | Net `HEALTH` delta per step (medkits +, damage -) | 1.0 (`health_gathering*`, full levels) |
+| `health_change_bonus` | Net `HEALTH` delta per step (medkits +, damage -) | 1.0 (`health_gathering_supreme`, full levels) |
 | `armor_change_bonus` | Net `ARMOR` delta per step | 0.5 (full levels) |
-| `health_pickup_bonus` | Each time health goes up (a medkit), whatever the amount; never negative | off by default everywhere |
-| `game_reward_scale` | (knob, not a bonus) multiplies the game's own reward; 0 leaves only the bonuses | 1 |
+| `health_pickup_bonus` | Each time health goes up (a medkit), whatever the amount; never negative | 1.0 (`health_gathering`) |
+| `game_reward_scale` | (knob, not a bonus) multiplies the game's own reward; 0 leaves only the bonuses | 1, or 0 for `health_gathering`: pay for staying alive taught it to stand still |
 | `exploration_cell_size` | (knob, not a bonus) size of an exploration grid cell in map units | 32 ≈ one Doom grid tile |
 
-Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every level accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`, `--health-pickup-bonus`, `--game-reward-scale`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), `--normalize-reward` (experimental, off by default: scales rewards to a steady size for PPO while reported scores stay raw; a resumed model keeps whatever it was trained with), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
+Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every level accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`, `--health-pickup-bonus`, `--game-reward-scale`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), `--normalize-reward` (on by default only for `health_gathering`, `--no-normalize-reward` turns it off: scales rewards to a steady size for PPO while reported scores stay raw; a resumed model keeps whatever it was trained with), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
 
 ### Policy architecture
 
@@ -375,7 +375,7 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
 | 13 | **Slim worker processes** (~535 MB each today) | Frees ~5 GB at 12 workers |
 
-1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; it learned to fire constantly (see Status). Suggested next moves: train `health_gathering` (needed before `health_gathering_supreme` can warm-start), then compare `--normalize-reward` on and off on `defend_the_line`, where the score comes from kills and 10.7 (only pressing ATTACK) is the number to beat. Before retraining `deadly_corridor`, decide whether it should fight or just reach the end: the current rewards pay far more for running, and reward normalization doesn't change that. 
+1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; it learned to fire constantly (see Status). Suggested next moves: train `health_gathering_supreme` (it starts from the `health_gathering` model; try that level's new settings there too), then compare `--normalize-reward` on and off on `defend_the_line`, where the score comes from kills and 10.7 (only pressing ATTACK) is the number to beat. Before retraining `deadly_corridor`, decide whether it should fight or just reach the end: the current rewards pay far more for running, and reward normalization doesn't change that.
 
 ## Related workspace projects
 
