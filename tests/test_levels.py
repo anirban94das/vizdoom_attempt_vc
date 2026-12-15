@@ -1,26 +1,52 @@
-"""levels.py agrees with the code that still repeats its values."""
+"""Levels are complete, and train.py turns them into the right settings."""
 
-import importlib
+import contextlib
+import io
+import pickle
 import unittest
 
-import model_io
-from levels import ALL_LEVELS, PROJECT_ROOT
+import gymnasium as gym
+
+import envs.common  # noqa: F401  -- registers the scenarios
+from levels import ALL_LEVELS, REWARD_KNOBS, get_level
+from train import parse_args
 
 
 class LevelsTest(unittest.TestCase):
-    def test_rewards_match_the_env_modules(self):
+    def test_records_are_valid(self):
+        self.assertEqual(len({level.key for level in ALL_LEVELS}), len(ALL_LEVELS))
+        knobs = {key for key, _flag, _label in REWARD_KNOBS}
         for level in ALL_LEVELS:
             with self.subTest(level.key):
-                name = "doom_level" if level.map_id else level.key
-                module = importlib.import_module(f"envs.{name}_env")
-                self.assertEqual(level.rewards, module.SHAPING_DEFAULTS)
+                self.assertIs(get_level(level.key), level)
+                self.assertLessEqual(set(level.rewards), knobs)
+                self.assertTrue(level.description)
+                if not level.map_id:
+                    self.assertIn(level.env_id, gym.registry)
 
-    def test_model_paths_match_model_io(self):
-        for level in ALL_LEVELS:
-            with self.subTest(level.key):
-                self.assertEqual(
-                    PROJECT_ROOT / level.model_path, model_io.resolve_model_path(level.key)
-                )
+    def test_any_full_level_works(self):
+        self.assertIs(get_level("doom_e1m1"), get_level("doom_E1M1"))
+        self.assertEqual(get_level("doom_map07").model_path, "models/latest/ppo_doom_MAP07.zip")
+        for bad in ("doom_E5M1", "doom_MAP33", "bsaic"):
+            with self.assertRaises(ValueError):
+                get_level(bad)
+
+    def test_game_workers_can_receive_a_level(self):
+        for level in (get_level("basic"), get_level("doom_MAP07")):
+            make_env = pickle.loads(pickle.dumps(level.make_env))
+            self.assertEqual(make_env.__self__.key, level.key)
+
+
+class TrainCommandTest(unittest.TestCase):
+    def test_level_sets_the_defaults_and_flags_win(self):
+        args = parse_args(["--hit-reward-bonus", "0", "deadly_corridor", "--skill", "5"])
+        self.assertEqual((args.kill_reward_bonus, args.hit_reward_bonus), (20.0, 0.0))
+        self.assertEqual((args.exploration_cell_size, args.ent_coef, args.skill), (32.0, 0.01, 5))
+
+    def test_mistakes_are_refused(self):
+        for argv in (["bsaic"], ["basic", "--skill", "2"], []):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                parse_args(argv)
 
 
 if __name__ == "__main__":

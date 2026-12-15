@@ -1,11 +1,10 @@
 """Shared Gymnasium env factory for ViZDoom scenarios.
 
-Preprocessing pipeline used by every per-scenario env module (envs/basic_env.py,
-envs/deadly_corridor_env.py, ...): strips the Dict observation down to the raw
+Preprocessing pipeline used by every level except basic_audio: strips the Dict observation down to the raw
 screen buffer, then grayscale -> resize to 84x84 -> explicit reshape back to
 (84, 84, 1) so stable-baselines3's CnnPolicy gets a consistent channel-last
 uint8 frame regardless of scenario. Frame-stacking is applied at the vec-env
-level (see each train_*.py's VecFrameStack) rather than here, so each
+level (train_common's VecFrameStack) rather than here, so each
 SubprocVecEnv worker only ships one new frame across the process pipe per
 step instead of a full 4-frame stack.
 
@@ -26,6 +25,18 @@ from envs.launch import EngineLaunch, engine_lock
 from envs.reward_shaping import SHAPING_KNOBS, apply_stats_and_reward_shaping
 
 CONFIG_DIR = Path("configs")
+
+# Scenarios that ship with vizdoom but that it doesn't register itself.
+for _env_id, _cfg in {
+    "VizdoomSimplerBasic-v1": "simpler_basic.cfg",
+    "VizdoomRocketBasic-v1": "rocket_basic.cfg",
+}.items():
+    if _env_id not in gym.registry:
+        gym.register(
+            id=_env_id,
+            entry_point="vizdoom.gymnasium_wrapper.gymnasium_env_defns:VizdoomScenarioEnv",
+            kwargs={"scenario_config_file": _cfg, "max_buttons_pressed": 1},
+        )
 
 
 def use_fine_windows_timer() -> None:

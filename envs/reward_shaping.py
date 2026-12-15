@@ -2,7 +2,7 @@
 
 Every wrapper here only reads game variables and changes the reward or info,
 never the observation, so they work with any observation pipeline. Each bonus
-is off unless a scenario's SHAPING_DEFAULTS (envs/*_env.py) or a train_*.py
+is off unless a level's rewards (levels.py) or a train.py
 --flag turns it on. apply_stats_and_reward_shaping puts them together.
 """
 

@@ -1,13 +1,14 @@
 """Every level the project can train on, one Level record each.
 
 A record holds everything specific to a level: its game environment, training
-length, default reward shaping, model file and description. The tables below
-the records are built from them, so a level is only described once here. No
-Tkinter, SB3 or ViZDoom imports, so this stays cheap to load.
-
-The scripts in scenarios/ and the modules in envs/ still repeat some of these
-values; tests/test_levels.py fails if the reward defaults ever differ.
+length, default reward shaping, model file and description. The UI, train.py,
+watch.py, ablation.py and the model scripts all read it from here, so adding a
+level means adding one record. Nothing heavy is imported until a game is
+actually created, so this stays cheap to load.
 """
+
+import argparse
+import re
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -77,10 +78,74 @@ class Level:
         off = {key: 0.0 for key, _flag, _label in REWARD_KNOBS}
         return {**off, "exploration_cell_size": 32.0, **self.rewards}
 
-    def _script(self, action: str) -> list[str]:
+    @property
+    def has_model(self) -> bool:
+        return (PROJECT_ROOT / self.model_path).exists()
+
+    @property
+    def policy(self) -> str:
+        return "MultiInputPolicy" if self.sound else "CnnPolicy"
+
+    @property
+    def n_stack(self) -> int:
+        """Frames the agent sees at once. The sound already covers the time
+        between decisions, and stacking doesn't fit its observation."""
+        return 1 if self.sound else 4
+
+    @property
+    def train_command(self) -> list[str]:
+        return ["train.py", self.key]
+
+    @property
+    def watch_command(self) -> list[str]:
+        return ["watch.py", self.key]
+
+    def skill_kwargs(self, skill: int | None) -> dict[str, int]:
+        """make_env's difficulty argument, or nothing to leave it alone."""
+        return {} if skill is None else {"doom_skill": skill}
+
+    def make_env(self, render_mode: str | None = None, frame_skip: int = 4, **overrides):
+        """Create the game. overrides replace this level's reward bonuses and
+        skill, or set anything else make_vizdoom_env accepts."""
+        settings = {**self.rewards, **self.skill_kwargs(self.skill), **overrides}
         if self.map_id:
-            return [f"scenarios/{action}_doom_level.py", "--map", self.map_id]
-        return [f"scenarios/{action}_{self.key}.py"]
+            from envs.doom_level_env import make_doom_level_env
+
+            return make_doom_level_env(self.map_id, render_mode, frame_skip, **settings)
+        if self.sound:
+            from envs.basic_audio_env import make_basic_audio_env
+
+            return make_basic_audio_env(self.env_id, render_mode, frame_skip, **settings)
+        from envs.common import make_vizdoom_env
+
+        return make_vizdoom_env(
+            self.env_id, render_mode=render_mode, frame_skip=frame_skip, **settings
+        )
+
+
+def full_level(map_id: str, name: str = "", description: str = "") -> Level:
+    """A whole DOOM (E1M1..E4M9) or DOOM II (MAP01..MAP32) map.
+
+    Far harder than any scenario: long, with keys, doors and mixed enemies.
+    Expect to resume training many times, and to tune these rewards first."""
+    return Level(
+        name=name or f"Doom {map_id} (full level)",
+        key=f"doom_{map_id}",
+        map_id=map_id,
+        timesteps=500_000,
+        # deadly_corridor's combat set, plus exploration for the big maps, plus
+        # health and armor because pickups matter over a 10-minute episode.
+        rewards={
+            "kill_reward_bonus": 20.0,
+            "hit_reward_bonus": 5.0,
+            "exploration_bonus_per_cell": 1.0,
+            "weapon_pickup_bonus": 15.0,
+            "health_change_bonus": 1.0,
+            "armor_change_bonus": 0.5,
+        },
+        skill=3,
+        description=description,
+    )
 
 
 ALL_LEVELS = [
@@ -95,6 +160,7 @@ ALL_LEVELS = [
             "already sufficient - no shaping bonuses on by default."
         ),
     ),
+    # Useful as a quick smoke test.
     Level(
         name="Simpler Basic",
         key="simpler_basic",
@@ -105,6 +171,7 @@ ALL_LEVELS = [
             "anything that trains on Basic should converge here easily."
         ),
     ),
+    # The rocket is slow and auto-aim is off, so timing matters.
     Level(
         name="Rocket Basic",
         key="rocket_basic",
@@ -124,9 +191,17 @@ ALL_LEVELS = [
         description=(
             "Same task as Basic, but the observation is a Dict of {screen, audio} for a "
             "MultiInputPolicy, exercising sound as an input channel. Needs a working OpenAL "
-            "device - untested on this machine."
+            "audio device."
         ),
     ),
+    # The game itself only scores distance and death, and distance pays far more
+    # than fighting: at skill 3, only pressing MOVE_FORWARD scores 1038.9 unshaped
+    # with 0 hits, and random actions -42.6 (20 episodes, 2026-12-15).
+    # Skill: the scenario's own is 5, where enemies kill the agent within ~2.5 s and
+    # PPO collapsed. Raise it as a curriculum (--skill N) once it gets real kills.
+    # ent_coef: guards against the collapse first seen here (reward fell from +340
+    # to -46,000 around step 1.6M). warm_start: an older run without bonuses, so
+    # expect a jump in the reward curve right after starting from it.
     Level(
         name="Deadly Corridor (shaped)",
         key="deadly_corridor",
@@ -149,6 +224,8 @@ ALL_LEVELS = [
             "shotgun)."
         ),
     ),
+    # The player can't move, so leave the exploration bonus off: standing still is
+    # the goal here.
     Level(
         name="Defend the Center",
         key="defend_the_center",
@@ -179,6 +256,8 @@ ALL_LEVELS = [
             "ends only on death."
         ),
     ),
+    # Built-in reward: +1 per tic alive, -100 for dying. The bonus pays per health
+    # point gained and charges per point lost, so medkits matter immediately.
     Level(
         name="Health Gathering",
         key="health_gathering",
@@ -193,6 +272,9 @@ ALL_LEVELS = [
             " medkit pickups explicitly."
         ),
     ),
+    # Same task and buttons as health_gathering on a harder map, so train that one
+    # first. Exploration is off because it could reward wandering on acid over
+    # surviving; try it if the agent circles its starting area.
     Level(
         name="Health Gathering Supreme",
         key="health_gathering_supreme",
@@ -208,6 +290,8 @@ ALL_LEVELS = [
             "so train that first."
         ),
     ),
+    # The built-in reward is a single +1 for finding the vest, so without the
+    # exploration bonus there is almost nothing to learn from early on.
     Level(
         name="My Way Home",
         key="my_way_home",
@@ -222,6 +306,8 @@ ALL_LEVELS = [
             "exploration bonus rewards covering new ground."
         ),
     ),
+    # Success happens at most once per episode, so these bonuses are much larger
+    # than elsewhere. Untested guesses; tune them if it doesn't learn.
     Level(
         name="Predict Position",
         key="predict_position",
@@ -238,6 +324,8 @@ ALL_LEVELS = [
             "success happens at most once per episode."
         ),
     ),
+    # No timeout, so the score is survival time. The penalty separates a near miss
+    # from a hit sooner than survival time can.
     Level(
         name="Take Cover",
         key="take_cover",
@@ -252,40 +340,18 @@ ALL_LEVELS = [
             "damage_taken_penalty adds denser near-miss-vs-hit signal."
         ),
     ),
-    Level(
+    full_level(
+        "E1M1",
         name="Doom E1M1 (full level)",
-        key="doom_E1M1",
-        map_id="E1M1",
-        timesteps=500_000,
-        rewards={
-            "kill_reward_bonus": 20.0,
-            "hit_reward_bonus": 5.0,
-            "exploration_bonus_per_cell": 1.0,
-            "weapon_pickup_bonus": 15.0,
-            "health_change_bonus": 1.0,
-            "armor_change_bonus": 0.5,
-        },
-        skill=3,
         description=(
             "Full original DOOM level E1M1 (Knee-Deep in the Dead), played via the bundled "
             "Freedoom WAD unless a real doom.wad is present in wads/. 10-minute episode timeout, "
             "full combat + exploration + item shaping on by default."
         ),
     ),
-    Level(
+    full_level(
+        "MAP01",
         name="Doom II MAP01 (full level)",
-        key="doom_MAP01",
-        map_id="MAP01",
-        timesteps=500_000,
-        rewards={
-            "kill_reward_bonus": 20.0,
-            "hit_reward_bonus": 5.0,
-            "exploration_bonus_per_cell": 1.0,
-            "weapon_pickup_bonus": 15.0,
-            "health_change_bonus": 1.0,
-            "armor_change_bonus": 0.5,
-        },
-        skill=3,
         description=(
             "Full DOOM II level MAP01, same setup as E1M1 (Freedoom2 fallback, 10-min timeout, "
             "full shaping on) - different map and monster set."
@@ -293,11 +359,32 @@ ALL_LEVELS = [
     ),
 ]
 
-# Lookups by the name shown in the UI.
-LEVELS = {level.name: level._script("train") for level in ALL_LEVELS}
-WATCH_SCRIPTS = {level.name: level._script("watch_agent") for level in ALL_LEVELS}
-WATCH_SCRIPTS["Basic"] = ["scenarios/watch_agent.py"]  # the one irregular file name
-SCENARIO_KEYS = {level.name: level.key for level in ALL_LEVELS}
-MODEL_PATHS = {level.name: level.model_path for level in ALL_LEVELS}
-LEVEL_DESCRIPTIONS = {level.name: level.description for level in ALL_LEVELS}
-REWARD_DEFAULTS = {level.name: level.all_rewards for level in ALL_LEVELS}
+# By the name shown in the UI, in dropdown order.
+LEVELS = {level.name: level for level in ALL_LEVELS}
+
+_MAP_ID = re.compile(r"E[1-4]M[1-9]|MAP(0[1-9]|[12][0-9]|3[0-2])")
+
+
+def get_level(key: str) -> Level:
+    """The level for a command-line key. doom_<MAP> works for every DOOM and
+    DOOM II map, not only the ones listed above."""
+    for level in ALL_LEVELS:
+        if level.key == key:
+            return level
+    map_id = key.removeprefix("doom_").upper()
+    if key.startswith("doom_") and _MAP_ID.fullmatch(map_id):
+        return next((lv for lv in ALL_LEVELS if lv.map_id == map_id), None) or full_level(map_id)
+    raise ValueError(f"Unknown level {key!r}. Choose from: {KEYS_HELP}")
+
+
+KEYS_HELP = ", ".join(lv.key for lv in ALL_LEVELS if not lv.map_id) + (
+    ", or doom_<MAP> for a full level (doom_E1M1..doom_E4M9, doom_MAP01..doom_MAP32)"
+)
+
+
+def level_argument(key: str) -> Level:
+    """get_level for argparse's type=, so a typo lists the valid keys."""
+    try:
+        return get_level(key)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None

@@ -6,7 +6,7 @@ import gymnasium as gym
 import vizdoom as vzd
 
 from envs.reward_shaping import SHAPING_KNOBS, apply_stats_and_reward_shaping
-from train_common import REWARD_KNOB_FLAGS
+from levels import REWARD_KNOBS
 
 V = vzd.GameVariable
 
@@ -86,7 +86,7 @@ class RewardSettingsTest(unittest.TestCase):
             apply_stats_and_reward_shaping(ScriptedGame({}), kil_reward_bonus=1.0)
 
     def test_settings_match_the_command_line_flags(self):
-        self.assertEqual(set(SHAPING_KNOBS), {key for key, _flag in REWARD_KNOB_FLAGS})
+        self.assertEqual(set(SHAPING_KNOBS), {key for key, _flag, _label in REWARD_KNOBS})
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Shared training helpers used by every scenarios/train_*.py, via train_common.run_training."""
+"""Shared training helpers used by train.py, via train_common.run_training."""
 
 import json
 import os

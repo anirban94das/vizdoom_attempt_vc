@@ -20,7 +20,6 @@ supported - the diagnostics assume a pure stacked-frame CNN input.
 """
 
 import argparse
-import importlib
 import sys
 from pathlib import Path
 
@@ -28,25 +27,20 @@ import numpy as np
 import torch
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
 
-import model_io
 import visualize_cnn_diagnostics as diagnostics
+from levels import PROJECT_ROOT, get_level
 
-PROJECT_ROOT = Path(__file__).resolve().parent
 N_STACK = 4  # matches train_common's VecFrameStack(n_stack=4)
 
 
-def resolve_scenario(scenario: str, skill: int):
-    """Scenario key (model_io's keys, or doom_<MAP>) -> (env factory, its
-    kwargs, model path). Same key scheme as export_model.py / ablation.py."""
-    if scenario == "basic_audio":
+def resolve_scenario(scenario: str, skill: int | None):
+    """Level key -> (env factory, its kwargs, model path)."""
+    level = get_level(scenario)
+    if level.sound:
         sys.exit("basic_audio isn't supported (Dict screen+audio observation, not a pure CNN input).")
-    model_path = model_io.resolve_model_path(scenario)
-    if scenario.startswith("doom_"):
-        from envs.doom_level_env import make_doom_level_env
-
-        return make_doom_level_env, {"map_id": scenario[len("doom_"):].upper(), "skill": skill}, model_path
-    module = importlib.import_module(f"envs.{scenario}_env")
-    return getattr(module, f"make_{scenario}_env"), {}, model_path
+    if skill is not None and level.skill is None:
+        sys.exit(f"{scenario} has no --skill setting")
+    return level.make_env, level.skill_kwargs(skill), PROJECT_ROOT / level.model_path
 
 
 def action_labels(env) -> list[str]:
@@ -94,7 +88,7 @@ def main() -> None:
                         help="Agent steps to play before capturing the frame (default 4). Raise it to capture "
                              "mid-episode, e.g. once enemies are on screen.")
     parser.add_argument("--seed", type=int, default=0, help="Env seed; same seed + model = same frame (default 0).")
-    parser.add_argument("--skill", type=int, default=3, help="Doom skill for doom_<MAP> scenarios.")
+    parser.add_argument("--skill", type=int, default=None, help="Doom skill, for deadly_corridor and doom_<MAP> (default 3).")
     parser.add_argument("--technique", nargs="+", default=["deconv", "occlusion", "saliency"],
                         choices=["deconv", "occlusion", "saliency", "guided"])
     parser.add_argument("--layer", type=int, default=2, choices=[0, 1, 2],

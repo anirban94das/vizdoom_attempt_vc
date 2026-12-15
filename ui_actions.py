@@ -1,8 +1,8 @@
 """What happens when a button in the desktop UI is clicked.
 
 ui_window.py draws the buttons; each one calls a method of ButtonActions here.
-Most of them launch one of the project's scripts (scenarios/train_*.py,
-scenarios/watch_agent_*.py, ablation.py, export_model.py, import_model.py) as a
+Most of them launch one of the project's scripts (train.py,
+watch.py, ablation.py, export_model.py, import_model.py) as a
 subprocess, using the project's own .venv interpreter.
 
 There are two process slots:
@@ -25,17 +25,17 @@ visualize_cnn_vision.py, not part of this UI.
 "Auto-Train..." runs a chosen set of levels back-to-back, one at a time,
 reusing the same single train-subprocess slot as "Start Training" (so the
 never-run-two-at-once rule still holds) - each level trains with its own
-script's default reward shaping (REWARD_DEFAULTS), not whatever's currently
+default reward shaping from levels.py, not whatever's currently
 typed into the Reward shaping fields, and advances to the next level
 automatically when the previous one's subprocess exits. See
 _start_auto_train / _advance_auto_train.
 
 "Watch All..." is the watching counterpart: pick levels that have a saved
-model and watch each for N episodes back-to-back (watch_agent_*.py
+model and watch each for N episodes back-to-back (watch.py
 --episodes N, one subprocess per level, in the watch slot so it can run
 alongside training). Next Level skips ahead; Stop Watching ends the
 playlist. See _start_watch_all / _advance_watch_all, and
-scenarios/watch_all.py for the same thing from the terminal.
+watch_all.py for the same thing from the terminal.
 """
 
 import os
@@ -49,14 +49,9 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Callable
 
 from levels import (
-    LEVEL_DESCRIPTIONS,
     LEVELS,
-    MODEL_PATHS,
     PROJECT_ROOT,
-    REWARD_DEFAULTS,
     REWARD_KNOBS,
-    SCENARIO_KEYS,
-    WATCH_SCRIPTS,
 )
 
 # Child scripts write to a pipe (read into the log pane), and Python block-buffers
@@ -68,9 +63,6 @@ CHILD_ENV = {**os.environ, "PYTHONUNBUFFERED": "1"}
 # image, named after the scenario key. Written under viz_renders/ (gitignored,
 # ephemeral — regenerated on click) rather than the repo root.
 VIZ_RENDERS_DIR = PROJECT_ROOT / "viz_renders"
-VIZ_OUTPUT_NAMES = {
-    level: f"ppo_actor_render_{key}.png" for level, key in SCENARIO_KEYS.items()
-}
 
 
 def resolve_python() -> str:
@@ -81,7 +73,7 @@ def resolve_python() -> str:
 
 def kill_process_tree(process: subprocess.Popen) -> None:
     """Kills the process and everything it started. A plain terminate() would
-    leave the SubprocVecEnv workers of train_*.py and ablation.py running."""
+    leave the SubprocVecEnv workers of train.py and ablation.py running."""
     subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
 
 
@@ -143,17 +135,17 @@ class ButtonActions:
                 anchor="w", pady=(10, 0)
             )
             ttk.Label(
-                inner, text=LEVEL_DESCRIPTIONS[level], wraplength=590, justify="left"
+                inner, text=LEVELS[level].description, wraplength=590, justify="left"
             ).pack(anchor="w", pady=(0, 2))
 
     def _on_level_changed(self, _event=None) -> None:
         """Reset reward fields to the newly selected level's defaults."""
-        defaults = REWARD_DEFAULTS[self.level_var.get()]
+        defaults = LEVELS[self.level_var.get()].all_rewards
         for key, var in self.reward_vars.items():
             var.set(str(defaults[key]))
 
     def _reward_args(self) -> list[str]:
-        """Read the reward fields and turn them into train_*.py CLI flags.
+        """Read the reward fields and turn them into train.py CLI flags.
         Raises ValueError (with a field name in the message) on bad input."""
         args = []
         for key, flag, label in REWARD_KNOBS:
@@ -214,7 +206,7 @@ class ButtonActions:
             messagebox.showerror("Invalid value", str(exc))
             return False
 
-        command = [self.python_exe, *LEVELS[self.level_var.get()], *reward_args, *seed_args]
+        command = [self.python_exe, *LEVELS[self.level_var.get()].train_command, *reward_args, *seed_args]
         self.process = self._launch(command, self._on_process_done)
 
         self.start_button.configure(state="disabled")
@@ -247,7 +239,7 @@ class ButtonActions:
             return
 
         level = self.level_var.get()
-        key = SCENARIO_KEYS[level]
+        key = LEVELS[level].key
         command = [
             self.python_exe, "ablation.py", "--scenario", key, "--timesteps", str(timesteps), *seed_args
         ]
@@ -352,7 +344,7 @@ class ButtonActions:
         inner = scrollable_frame(parent, padding=(10, 0))
         level_vars: dict[str, tk.BooleanVar] = {}
         for level in LEVELS:
-            has_model = (PROJECT_ROOT / MODEL_PATHS[level]).exists()
+            has_model = LEVELS[level].has_model
             enabled = enabled_fn(has_model)
             var = tk.BooleanVar(value=checked_fn(has_model) and enabled)
             level_vars[level] = var
@@ -411,7 +403,7 @@ class ButtonActions:
     def _start_watching(
         self, level: str | None = None, extra_args: list[str] | None = None
     ) -> None:
-        """Launch watch_agent_*.py for the selected level as a foreground
+        """Launch watch.py for the selected level as a foreground
         subprocess — it opens its own visible ViZDoom window and reloads
         that scenario's models/latest/*.zip before every episode, so it can
         run alongside (or independently of) training to show live behavior.
@@ -422,7 +414,7 @@ class ButtonActions:
             return
 
         level = level or self.level_var.get()
-        command = [self.python_exe, *WATCH_SCRIPTS[level], *(extra_args or [])]
+        command = [self.python_exe, *LEVELS[level].watch_command, *(extra_args or [])]
         self.watch_process = self._launch(command, self._on_watch_process_done, prefix="[watch] ")
 
         self.stop_watch_button.configure(state="normal")
@@ -547,10 +539,10 @@ class ButtonActions:
 
     def _has_model(self, level: str) -> bool:
         """Whether the level has a saved model; tells the user if not."""
-        if (PROJECT_ROOT / MODEL_PATHS[level]).exists():
+        if LEVELS[level].has_model:
             return True
         messagebox.showerror(
-            "Model not found", f"{MODEL_PATHS[level]} doesn't exist yet - train this level first."
+            "Model not found", f"{LEVELS[level].model_path} doesn't exist yet - train this level first."
         )
         return False
 
@@ -568,10 +560,10 @@ class ButtonActions:
         if not self._has_model(level):
             return
 
-        model_path = PROJECT_ROOT / MODEL_PATHS[level]
+        model_path = PROJECT_ROOT / LEVELS[level].model_path
         VIZ_RENDERS_DIR.mkdir(exist_ok=True)
-        out_path = VIZ_RENDERS_DIR / VIZ_OUTPUT_NAMES[level]
-        self._append_log(f"[visualize] rendering {MODEL_PATHS[level]} -> {out_path.relative_to(PROJECT_ROOT)}\n")
+        out_path = VIZ_RENDERS_DIR / f"ppo_actor_render_{LEVELS[level].key}.png"
+        self._append_log(f"[visualize] rendering {LEVELS[level].model_path} -> {out_path.relative_to(PROJECT_ROOT)}\n")
 
         self.visualize_busy = True
         self.visualize_button.configure(state="disabled")
@@ -687,7 +679,7 @@ class ButtonActions:
         """Save the selected level's current model to a file of the user's
         choosing (with scenario metadata embedded — see model_io.py)."""
         level = self.level_var.get()
-        key = SCENARIO_KEYS[level]
+        key = LEVELS[level].key
         if not self._has_model(level):
             return
         dest = filedialog.asksaveasfilename(
@@ -712,7 +704,7 @@ class ButtonActions:
         --force after confirmation if the file's scenario tag mismatches
         (import_model.py signals that with exit code 3)."""
         level = self.level_var.get()
-        key = SCENARIO_KEYS[level]
+        key = LEVELS[level].key
         if self.process is not None:
             if not messagebox.askyesno(
                 "Training is running",

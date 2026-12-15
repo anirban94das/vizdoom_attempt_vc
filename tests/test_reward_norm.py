@@ -12,7 +12,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from reward_norm import attach_reward_stats, saved_reward_stats, wrap_reward_normalization
-from train_common import build_parser
+from train import parse_args
 from training_utils import atomic_save
 
 REWARD = 500.0
@@ -101,8 +101,8 @@ class RewardNormTest(unittest.TestCase):
         self.assertNotIsInstance(env, VecNormalize)
 
     def test_flag_is_off_by_default(self):
-        self.assertFalse(build_parser({}).parse_args([]).normalize_reward)
-        self.assertTrue(build_parser({}).parse_args(["--normalize-reward"]).normalize_reward)
+        self.assertFalse(parse_args(["basic"]).normalize_reward)
+        self.assertTrue(parse_args(["basic", "--normalize-reward"]).normalize_reward)
 
 
 if __name__ == "__main__":

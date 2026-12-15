@@ -18,13 +18,13 @@ All 12 single-player scenarios and full-game levels are **implemented**; trainin
   - `basic_audio` (screen+sound observation) ran ~50k steps — enough to confirm OpenAL works on this machine, not enough to learn (unshaped score -208).
 - **Implemented, not yet trained:** `defend_the_center`, `health_gathering`, `health_gathering_supreme`, `my_way_home`, `predict_position`, `take_cover`, and all full DOOM / DOOM II levels.
 
-Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `scenarios/train_doom_level.py --map`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
+Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `train.py doom_<MAP>`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
 
-`python scenarios/watch_all.py --list` shows which levels currently have a model.
+`python watch_all.py --list` shows which levels currently have a model.
 
 ### Reward shaping
 
-Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_corridor: distance + death penalty; full game levels: literally just reaching the exit). Nine opt-in settings (`envs/reward_shaping.py`) add denser signal on top of any scenario's built-in reward; each scenario's env module (`envs/*_env.py`) turns on the ones that match its objective:
+Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_corridor: distance + death penalty; full game levels: literally just reaching the exit). Nine opt-in settings (`envs/reward_shaping.py`) add denser signal on top of any scenario's built-in reward; each scenario's env module (`levels.py`) turns on the ones that match its objective:
 
 | Bonus | What it rewards | Example defaults |
 |---|---|---|
@@ -38,7 +38,7 @@ Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_c
 | `armor_change_bonus` | Net `ARMOR` delta per step | 0.5 (full levels) |
 | `exploration_cell_size` | (knob, not a bonus) size of an exploration grid cell in map units | 32 ≈ one Doom grid tile |
 
-Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every train script accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), `--normalize-reward` (experimental, off by default: scales rewards to a steady size for PPO while reported scores stay raw; a resumed model keeps whatever it was trained with), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
+Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every level accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), `--normalize-reward` (experimental, off by default: scales rewards to a steady size for PPO while reported scores stay raw; a resumed model keeps whatever it was trained with), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
 
 ### Policy architecture
 
@@ -153,21 +153,21 @@ Every run also gets a second, more trustworthy signal for free: every 50k timest
 
 ### Command line
 
-Train — one script per scenario in `scenarios/`, run from the repo root, all auto-resuming from `models/latest/` (see below), never more than one at a time:
+Train — pick a level by its key. Run from the repo root, never more than one at a time; each run auto-resumes from `models/latest/` (see below):
 
 ```powershell
 .venv\Scripts\Activate.ps1
-python scenarios/train_basic.py                      # also: train_simpler_basic / train_rocket_basic / train_basic_audio
-python scenarios/train_deadly_corridor.py
-python scenarios/train_defend_the_center.py          # also: train_defend_the_line
-python scenarios/train_health_gathering.py           # also: train_health_gathering_supreme (warm-starts from this one)
-python scenarios/train_my_way_home.py
-python scenarios/train_predict_position.py
-python scenarios/train_take_cover.py
+python train.py basic
+python train.py deadly_corridor --skill 2 --seed 0
+```
 
-# Full game levels — one model per map:
-python scenarios/train_doom_level.py --map E1M1 --skill 3
-python scenarios/train_doom_level.py --map MAP01
+Levels: `basic`, `simpler_basic`, `rocket_basic`, `basic_audio`, `deadly_corridor`, `defend_the_center`, `defend_the_line`, `health_gathering`, `health_gathering_supreme` (warm-starts from `health_gathering`), `my_way_home`, `predict_position`, `take_cover`.
+
+Full game levels work the same way, with one model per map:
+
+```powershell
+python train.py doom_E1M1 --skill 3
+python train.py doom_MAP01
 ```
 
 Watch training metrics live:
@@ -177,13 +177,12 @@ tensorboard --logdir logs/tensorboard
 # open http://localhost:6006
 ```
 
-Watch the agent actually play, live, in a second terminal (reloads the latest saved model between episodes, so behavior updates as training progresses) — one `scenarios/watch_agent_*.py` per scenario, mirroring the train script names:
+Watch the agent actually play, live, in a second terminal (reloads the latest saved model between episodes, so behavior updates as training progresses):
 
 ```powershell
-python scenarios/watch_agent.py                          # basic.wad
-python scenarios/watch_agent_deadly_corridor.py          # (etc.)
-python scenarios/watch_agent_doom_level.py --map E1M1    # full levels take --map/--skill
-python scenarios/watch_agent_defend_the_line.py --episodes 3   # stop after N episodes
+python watch.py basic
+python watch.py doom_E1M1 --skill 3
+python watch.py defend_the_line --episodes 3   # stop after N episodes
 ```
 
 Each episode prints a one-line score, e.g. `[episode 2/3] reward 357.0 (shaped) | kills 13 (credited 13) | hits 17 | dmg taken 105 | cells 2`.
@@ -191,9 +190,9 @@ Each episode prints a one-line score, e.g. `[episode 2/3] reward 357.0 (shaped) 
 Watch every trained level back-to-back (the same thing as the UI's **Watch All...**). Levels without a model are skipped, and a summary table prints at the end:
 
 ```powershell
-python scenarios/watch_all.py --episodes 3
-python scenarios/watch_all.py --levels "Basic,Defend the Line"   # names as in the UI dropdown
-python scenarios/watch_all.py --list                             # which levels have a model
+python watch_all.py --episodes 3
+python watch_all.py --levels basic,defend_the_line
+python watch_all.py --list                        # which levels have a model
 ```
 
 Export / import a trained model (what the UI buttons run):
@@ -221,9 +220,9 @@ python -m unittest discover -s tests -t .
 
 ### Auto-resume
 
-Each `scenarios/train_*.py` checks for that scenario's single fixed model file under `models/latest/` on startup and resumes from it with `PPO.load` if present, otherwise starts fresh (or from a configured warm-start — see below). There are no step-numbered checkpoints to manage — `training_utils.OverwriteCheckpointCallback` saves to that same fixed path roughly every 10k timesteps, replacing it atomically (written to a temporary file, then renamed), so exactly one file per scenario exists there, it's always current, and stopping mid-save can't corrupt it. The learning rate anneals afresh over each run, resumed or not. Separately, the model with the best unshaped eval score so far is kept at `models/best/<same name>.zip`; to go back to it after a collapse, run e.g. `python import_model.py models/best/ppo_basic.zip --scenario basic`. The first evaluation comes after ~50k steps, so a level has no best model until it has trained that long with the current code (none do yet). To force a from-scratch run, delete that scenario's file under `models/latest/` first. An imported model replaces that same file, so training and watching pick it up automatically.
+`train.py` checks for the level's single fixed model file under `models/latest/` on startup and resumes from it with `PPO.load` if present, otherwise starts fresh (or from a configured warm-start — see below). There are no step-numbered checkpoints to manage — `training_utils.OverwriteCheckpointCallback` saves to that same fixed path roughly every 10k timesteps, replacing it atomically (written to a temporary file, then renamed), so exactly one file per scenario exists there, it's always current, and stopping mid-save can't corrupt it. The learning rate anneals afresh over each run, resumed or not. Separately, the model with the best unshaped eval score so far is kept at `models/best/<same name>.zip`; to go back to it after a collapse, run e.g. `python import_model.py models/best/ppo_basic.zip --scenario basic`. The first evaluation comes after ~50k steps, so a level has no best model until it has trained that long with the current code (none do yet). To force a from-scratch run, delete that scenario's file under `models/latest/` first. An imported model replaces that same file, so training and watching pick it up automatically.
 
-Warm starts (used only when no checkpoint exists yet): `scenarios/train_deadly_corridor.py` starts from `models/ppo_deadly_corridor.zip` (its pre-shaping baseline run — it trains under the `ppo_deadly_corridor_shaped` identity since the reward function changed); `scenarios/train_health_gathering_supreme.py` starts from `models/latest/ppo_health_gathering.zip` (same task, harder maze). If that file is missing the script stops with an error instead of silently starting from random weights; pass `--no-warm-start` to train from scratch on purpose. (The `deadly_corridor` baseline file is currently missing from this machine, so a restart there needs `--no-warm-start`.) Both carry weights over but reset the timestep/TensorBoard counter — expect a jump/dip in the reward curve at the handoff.
+Warm starts (used only when no checkpoint exists yet): `train.py deadly_corridor` starts from `models/ppo_deadly_corridor.zip` (its pre-shaping baseline run — it trains under the `ppo_deadly_corridor_shaped` identity since the reward function changed); `train.py health_gathering_supreme` starts from `models/latest/ppo_health_gathering.zip` (same task, harder maze). If that file is missing the script stops with an error instead of silently starting from random weights; pass `--no-warm-start` to train from scratch on purpose. (The `deadly_corridor` baseline file is currently missing from this machine, so a restart there needs `--no-warm-start`.) Both carry weights over but reset the timestep/TensorBoard counter — expect a jump/dip in the reward curve at the handoff.
 
 ## Project structure
 
@@ -235,37 +234,26 @@ envs/common.py                    Shared env plumbing: raw-env launcher (per-
                                    frame_skip=4)
 envs/reward_shaping.py            Opt-in reward bonuses + always-on episode
                                    stats
-envs/<scenario>_env.py            One thin factory per scenario holding its
-                                   shaping defaults (12 scenarios; rocket_ and
-                                   simpler_basic self-register their env ids)
 envs/basic_audio_env.py           The one Dict-observation env: screen + raw
                                    audio waveform, for MultiInputPolicy
 envs/doom_level_env.py            Full DOOM/DOOM II levels: picks the env id
-                                   from --map, auto-detects wads/doom*.wad,
+                                   from the map, auto-detects wads/doom*.wad,
                                    falls back to bundled Freedoom, sets
                                    map_exit_reward=1000 / 10-min episodes /
                                    Discrete actions
-train_common.py                   Shared runner: reward-flag parser, vec-env +
+train_common.py                   Shared runner: vec-env +
                                    callbacks + auto-resume/warm-start/fresh
                                    logic (run_training), learning-rate schedule,
                                    watch loop (run_watch)
 reward_norm.py                    Optional reward normalization (--normalize-reward);
                                    its statistics are saved inside the model zip
-scenarios/                        Per-scenario entry points (run from the repo
-                                   root: python scenarios/train_basic.py)
-scenarios/_bootstrap.py           sys.path shim so the moved scripts still
-                                   import train_common / envs.* (import first)
-scenarios/train_<scenario>.py     ~30-line declarative entry points (constants
-                                   + run_training call), one per scenario
-scenarios/train_doom_level.py     Same, parameterized by --map/--skill; one
-                                   model per map (ppo_doom_<MAP>.zip)
-scenarios/watch_agent*.py         Reloads that scenario's models/latest/ file
-                                   before each episode, renders live gameplay
-                                   (--episodes N to stop after N)
-scenarios/watch_all.py            Watch playlist: every trained level in turn,
+levels.py                         Every level in one record each: game, rewards,
+                                   training length, model file, description
+train.py                          Trains one level: python train.py <level>
+watch.py                          Watches one level live, reloading its model
+                                   before each episode (--episodes N to stop)
+watch_all.py                      Watch playlist: every trained level in turn,
                                    N episodes each, summary table at the end
-levels.py                         Level data for the UI and watch_all: scripts,
-                                   model paths, descriptions, reward defaults
 ui_window.py                      UI layout: menu, buttons, fields, log pane
 ui_actions.py                     What each UI button does (launch, stop, queues)
 train_ui.py                       Starting point of the Tkinter UI — all 14 levels,
@@ -341,7 +329,7 @@ A kill is worth 20 and a hit 5, so the distance reward dwarfs them. Never shooti
 - `frame_skip=4` — the policy acts once every 4 engine ticks rather than every tick, matching standard Atari/ViZDoom RL practice.
 - Native render resolution is forced down to `RES_160X120` since the pipeline resizes to 84x84 anyway — no reason to make the software rasterizer draw 4x more pixels per step across every parallel worker.
 - Frame-stacking happens at the vec-env level (`VecFrameStack` wrapping the already-parallel `SubprocVecEnv`), not per-env. Each worker ships one new `(84,84,1)` frame across its process pipe per step instead of a full `(84,84,4)` stack — a 4x cut in inter-process payload. (`basic_audio` skips stacking entirely; its audio buffer already spans the frame_skip window.)
-- Training envs render headless (`render_mode=None`) for speed; use `scenarios/watch_agent*.py` (or the UI's Watch Agent button) separately to see gameplay without slowing training down — it's a single-process `DummyVecEnv`, so it can run alongside a training run.
+- Training envs render headless (`render_mode=None`) for speed; use `watch.py` (or the UI's Watch Agent button) separately to see gameplay without slowing training down — it's a single-process `DummyVecEnv`, so it can run alongside a training run.
 
 ## Known gotchas (handled unless marked unfixed; documented so they don't get "fixed" twice)
 
@@ -376,7 +364,7 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
 | 13 | **Slim worker processes** (~535 MB each today) | Frees ~5 GB at 12 workers |
 
-1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python scenarios/train_*.py` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; it learned to fire constantly (see Status). Suggested next moves: train `health_gathering` (needed before `health_gathering_supreme` can warm-start), then compare `--normalize-reward` on and off on `defend_the_line`, where the score comes from kills and 10.7 (only pressing ATTACK) is the number to beat. Before retraining `deadly_corridor`, decide whether it should fight or just reach the end: the current rewards pay far more for running, and reward normalization doesn't change that. 
+1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; it learned to fire constantly (see Status). Suggested next moves: train `health_gathering` (needed before `health_gathering_supreme` can warm-start), then compare `--normalize-reward` on and off on `defend_the_line`, where the score comes from kills and 10.7 (only pressing ATTACK) is the number to beat. Before retraining `deadly_corridor`, decide whether it should fight or just reach the end: the current rewards pay far more for running, and reward normalization doesn't change that. 
 
 ## Related workspace projects
 
