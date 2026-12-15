@@ -52,6 +52,7 @@ from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecFrameStack
 
 from envs.launch import launch_workers
+from reward_norm import attach_reward_stats, wrap_reward_normalization
 from training_utils import (
     BestModelKeeper,
     EpisodeRecapCallback,
@@ -181,6 +182,11 @@ def build_parser(
         help="Train from scratch when there is no checkpoint, instead of from the scenario's "
              "warm-start model (no effect on scenarios without one, or when resuming).",
     )
+    parser.add_argument(
+        "--normalize-reward", action="store_true",
+        help="Scale rewards to a steady size for PPO (reported scores stay raw). Only applies "
+             "when starting a model; a resumed one keeps whatever it was trained with.",
+    )
     return parser
 
 
@@ -257,6 +263,11 @@ def run_training(
     # carries the temporal signal, and its dict observation doesn't stack).
     if n_stack > 1:
         vec_env = VecFrameStack(vec_env, n_stack=n_stack)
+    vec_env = wrap_reward_normalization(
+        vec_env,
+        requested=getattr(args, "normalize_reward", False),
+        resume_path=start_path if start == "resume" else None,
+    )
 
     # save_freq is per-env steps; the callback fires every N_ENVS actual
     # timesteps, so this saves roughly every 10_000 real timesteps.
@@ -328,6 +339,7 @@ def run_training(
             **ppo_overrides,
         )
         reset_num_timesteps = True
+    attach_reward_stats(model, vec_env)
 
     # Close the SubprocVecEnv even if learn() raises: its N_ENVS workers (and
     # their vizdoom.exe engines) otherwise outlive the run. ablation.py calls

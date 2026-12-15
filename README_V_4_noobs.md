@@ -27,8 +27,9 @@ This came up early in the project and was deliberately ruled out: ViZDoom needs 
 
 Every single-player ViZDoom training scenario is implemented, each with its own train/watch script and its own model:
 
-- **Trained and working:** `basic` (one room, one monster — proved the pipeline) and `defend_the_line` (stand your ground and shoot what comes at you — it gets about 11 kills per round, though it still dies at the end of every round).
-- **Trained, but it never shoots:** `deadly_corridor` (corridor full of enemies; its sparse built-in reward is augmented with **reward shaping** — bonus reward for hits, kills, exploring new ground, picking up weapons). First it learned to cheat (see "A lesson in reward hacking" below). With the cheat fixed, a second try from scratch still ended up never firing, so it needs another go.
+- **Trained and working:** `basic` (one room, one monster — proved the pipeline).
+- **Trained, but only knows one trick:** `defend_the_line` (stand your ground and shoot what comes at you). It gets about 11 kills per round, but so does simply holding down the fire button, so it hasn't shown it can aim yet.
+- **Trained, but it never shoots:** `deadly_corridor` (corridor full of enemies; its sparse built-in reward is augmented with **reward shaping** — bonus reward for hits, kills, exploring new ground, picking up weapons). First it learned to cheat (see "A lesson in reward hacking" below). With the cheat fixed, a second try from scratch still never fired: it just runs forward, which turns out to pay very well.
 - **Have a saved model, not checked yet:** `simpler_basic`, `rocket_basic`, and `basic_audio` (the network gets *sound* as well as pixels — it only had a short ~50k-step run, which proved the sound part works on this PC but was too short to learn anything).
 - **Implemented, still to be trained:** `defend_the_center` (stand your ground, turn and shoot), `health_gathering` (+ a harder `supreme` maze variant — grab medkits, survive an acid floor), `my_way_home` (find your way out of a maze), `predict_position` (lead a moving target with one rocket), and `take_cover` (pure dodging).
 - **Actual DOOM levels (also still to be trained):** `scenarios/train_doom_level.py --map E1M1` (or any map up to `E4M9` / `MAP32`) trains on real game maps. Out of the box it uses Freedoom (free, bundled with vizdoom); if you own DOOM/DOOM II, drop `doom.wad`/`doom2.wad` into `wads/` and they're used automatically.
@@ -43,7 +44,7 @@ What was going on: the game's kill counter counts *every* monster that dies, inc
 
 The fix: a kill now only counts if the agent itself damaged something in the second before it. The training logs show both numbers — `kills` (everything that died) and `credited_kills` (what the agent actually did) — so a gap between them is easy to spot.
 
-Closing the loophole wasn't enough, though. Retrained from scratch in December 2026, the agent again ended up never shooting, this time without the free kill points. Part of the suspicion is that its reward numbers are so large they make learning unstable, but that isn't proven yet.
+Closing the loophole wasn't enough, though. Retrained from scratch in December 2026, the agent again ended up never shooting. So we tested a "player" that does nothing but hold the forward key: it scores about 1,039 points, while pressing random buttons scores about -43. A kill is only worth 20. In other words, running past everyone may simply be the best-paid strategy we've offered. If we want it to fight, the rewards probably have to change.
 
 Every scenario **auto-resumes**: each training script checks for a single model file under `models/latest/` on startup and continues from it if present, otherwise starts fresh. Training periodically overwrites that same file (~every 10k steps) rather than keeping numbered checkpoints — so there's always exactly one "current" model per scenario. As a safety net, the best-scoring model so far is kept separately in `models/best/`, in case later training makes the agent worse (it appears after about 50k steps of training).
 
@@ -98,7 +99,7 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 
 ## What's next on the roadmap
 
-Everything is implemented; most of it hasn't *trained* yet. `defend_the_line` works but has stopped improving; `deadly_corridor` needs another fresh run. The plan: run each remaining scenario end-to-end (roughly easiest-first: `health_gathering` → its `supreme` variant → `my_way_home` → `take_cover` → `predict_position` → the basic variants) and confirm the reward curve trends upward, tuning each level's reward-shaping defaults as results come in. Then the big one: full DOOM levels (`E1M1` onward), which is also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
+Everything is implemented; most of it hasn't *trained* yet. `defend_the_line` still has to learn to aim, and for `deadly_corridor` we first need to decide whether it should fight or just reach the end. The plan: run each remaining scenario end-to-end (roughly easiest-first: `health_gathering` → its `supreme` variant → `my_way_home` → `take_cover` → `predict_position` → the basic variants) and confirm the reward curve trends upward, tuning each level's reward-shaping defaults as results come in. Then the big one: full DOOM levels (`E1M1` onward), which is also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
 
 ## Future enhancements (ideas on the shelf)
 

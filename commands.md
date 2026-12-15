@@ -66,8 +66,10 @@ python scenarios/train_health_gathering.py
 ```
 `deadly_corridor` and `health_gathering_supreme` start from another trained model when
 they have no model of their own. If that file is missing, they stop with an error. Add
-`--no-warm-start` to train from scratch instead. The saved `deadly_corridor` model never
-shoots, so move it out of `models/latest/` before retraining:
+`--no-warm-start` to train from scratch instead. The saved `deadly_corridor` model only
+runs forward, and with the current rewards a new one may too (see "Running past the
+enemies pays" in README.md). If you still want to retrain it, move the old one out of
+`models/latest/` first:
 ```powershell
 python scenarios/train_deadly_corridor.py --no-warm-start
 ```
