@@ -186,7 +186,7 @@ class TrainingLauncher(ButtonActions, tk.Tk):
             Tooltip(label_widget, description)
             Tooltip(entry_widget, description)
 
-        # Seed sits in the free cell after the nine knobs. Not reset when the
+        # Seed sits in the free cell after the last knob. Not reset when the
         # level changes (it's a run setting, not a per-level default), and also
         # passed to Run Ablation when filled in.
         seed_row, seed_col = divmod(len(REWARD_KNOBS), KNOBS_PER_ROW)

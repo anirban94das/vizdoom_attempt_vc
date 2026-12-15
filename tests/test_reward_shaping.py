@@ -6,20 +6,22 @@ import gymnasium as gym
 import vizdoom as vzd
 
 from envs.reward_shaping import SHAPING_KNOBS, apply_stats_and_reward_shaping
-from levels import REWARD_KNOBS
+from levels import REWARD_KNOBS, get_level
+from train_common import ZERO_SHAPING_KWARGS
 
 V = vzd.GameVariable
 
 
 class ScriptedGame(gym.Env):
     """Its game variables follow a list of {variable: value} steps; a value
-    stays until a later step changes it. The built-in reward is always 0."""
+    stays until a later step changes it. game_reward is the built-in reward."""
 
     action_space = gym.spaces.Discrete(1)
     observation_space = gym.spaces.Discrete(1)
 
-    def __init__(self, *steps: dict):
+    def __init__(self, *steps: dict, game_reward: float = 0.0):
         self.steps = steps
+        self.game_reward = game_reward
         self.game = self  # wrappers read env.unwrapped.game
 
     def get_game_variable(self, variable):
@@ -33,12 +35,14 @@ class ScriptedGame(gym.Env):
     def step(self, action):
         self.i += 1
         self.values.update(self.steps[self.i])
-        return 0, 0.0, self.i == len(self.steps) - 1, False, {}
+        return 0, self.game_reward, self.i == len(self.steps) - 1, False, {}
 
 
-def play(*steps: dict, **shaping) -> tuple[list[float], dict]:
+def play(*steps: dict, game_reward: float = 0.0, **shaping) -> tuple[list[float], dict]:
     """The reward of each step, and the episode stats."""
-    env = apply_stats_and_reward_shaping(ScriptedGame(*steps), **shaping)
+    env = apply_stats_and_reward_shaping(
+        ScriptedGame(*steps, game_reward=game_reward), **shaping
+    )
     env.reset()
     results = [env.step(0) for _ in steps[1:]]
     return [r[1] for r in results], results[-1][4]["episode_stats"]
@@ -81,12 +85,21 @@ class RewardSettingsTest(unittest.TestCase):
         self.assertEqual(rewards, [15.0, 0.0])
         self.assertEqual(stats["weapons_picked_up"], 1)
 
+    def test_only_medkits_pay(self):
+        medkit_only = {"game_reward_scale": 0.0, "health_pickup_bonus": 1.0}
+        health = [{V.HEALTH: h} for h in (100, 92, 100, 100, 0)]  # hurt, medkit, idle, dead
+        rewards, _ = play(*health, game_reward=4.0, **medkit_only)
+        self.assertEqual(rewards, [0.0, 1.0, 0.0, 0.0])
+        rewards, _ = play(*health, game_reward=4.0, **{**medkit_only, **ZERO_SHAPING_KWARGS})
+        self.assertEqual(rewards, [4.0] * 4)  # the unshaped score is the game's own
+
     def test_unknown_setting_is_an_error(self):
         with self.assertRaises(TypeError):
             apply_stats_and_reward_shaping(ScriptedGame({}), kil_reward_bonus=1.0)
 
     def test_settings_match_the_command_line_flags(self):
         self.assertEqual(set(SHAPING_KNOBS), {key for key, _flag, _label in REWARD_KNOBS})
+        self.assertEqual(get_level("basic").all_rewards, SHAPING_KNOBS)
 
 
 if __name__ == "__main__":
