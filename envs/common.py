@@ -10,8 +10,10 @@ SubprocVecEnv worker only ships one new frame across the process pipe per
 step instead of a full 4-frame stack.
 """
 
+import ctypes
 import os
 import random
+import sys
 import time
 from pathlib import Path
 
@@ -21,6 +23,16 @@ import vizdoom.gymnasium_wrapper  # noqa: F401  (registers Vizdoom* env ids)
 from gymnasium.wrappers import GrayscaleObservation, ReshapeObservation, ResizeObservation
 
 CONFIG_DIR = Path("configs")
+
+
+def use_fine_windows_timer() -> None:
+    """Asks Windows for 1 ms timer resolution in this process.
+
+    The default is ~15.6 ms, so a short wait for the game engine can take a
+    whole tick. With several engines running, those waits dominated training
+    time. The setting is per process, so every worker has to ask for it."""
+    if sys.platform == "win32":
+        ctypes.windll.winmm.timeBeginPeriod(1)
 
 
 class ScreenOnlyObservation(gym.ObservationWrapper):
@@ -396,6 +408,8 @@ def make_raw_vizdoom_env(
     map_exit_reward, death_penalty, audio_buffer_enabled, ...) — and
     constructor args like max_buttons_pressed — can be overridden per env.
     """
+    use_fine_windows_timer()
+
     # Each SubprocVecEnv worker is a separate OS process; give it its own
     # ZDoom config file so concurrent instances don't race on the shared
     # default _vizdoom.ini (which manifests as "viz_instance_id is write
