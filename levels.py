@@ -166,7 +166,7 @@ LEVEL_DESCRIPTIONS = {
     "only, no combat. health_change_bonus rewards medkit pickups explicitly.",
     "Health Gathering Supreme": "Same objective as Health Gathering, but on "
     "a maze layout - medkits must be actively found, not just steered "
-    "toward. Warm-starts from the plain Health Gathering model when available.",
+    "toward. Warm-starts from the plain Health Gathering model, so train that first.",
     "My Way Home": "Pure navigation: spawn in a random room of a small maze "
     "and find a green vest. Built-in reward is a single +1 at the very end - "
     "about as sparse as it gets - so exploration bonus rewards covering new ground.",

@@ -208,9 +208,9 @@ Without `--knobs`, it compares `no_shaping` (every bonus off) against `scenario_
 
 ### Auto-resume
 
-Each `scenarios/train_*.py` checks for that scenario's single fixed model file under `models/latest/` on startup and resumes from it with `PPO.load` if present, otherwise starts fresh (or from a configured warm-start — see below). There are no step-numbered checkpoints to manage — `training_utils.OverwriteCheckpointCallback` saves to that same fixed path roughly every 10k timesteps, overwriting it in place, so exactly one file per scenario exists at any time and it's always current. To force a from-scratch run, delete that scenario's file under `models/latest/` first. An imported model replaces that same file, so training and watching pick it up automatically.
+Each `scenarios/train_*.py` checks for that scenario's single fixed model file under `models/latest/` on startup and resumes from it with `PPO.load` if present, otherwise starts fresh (or from a configured warm-start — see below). There are no step-numbered checkpoints to manage — `training_utils.OverwriteCheckpointCallback` saves to that same fixed path roughly every 10k timesteps, replacing it atomically (written to a temporary file, then renamed), so exactly one file per scenario exists there, it's always current, and stopping mid-save can't corrupt it. The learning rate anneals afresh over each run, resumed or not. Separately, the model with the best unshaped eval score so far is kept at `models/best/<same name>.zip`; to go back to it after a collapse, run e.g. `python import_model.py models/best/ppo_basic.zip --scenario basic`. To force a from-scratch run, delete that scenario's file under `models/latest/` first. An imported model replaces that same file, so training and watching pick it up automatically.
 
-Warm starts (used only when no checkpoint exists yet): `scenarios/train_deadly_corridor.py` starts from `models/ppo_deadly_corridor.zip` (its pre-shaping baseline run — it trains under the `ppo_deadly_corridor_shaped` identity since the reward function changed); `scenarios/train_health_gathering_supreme.py` starts from `models/latest/ppo_health_gathering.zip` (same task, harder maze). Both carry weights over but reset the timestep/TensorBoard counter — expect a jump/dip in the reward curve at the handoff.
+Warm starts (used only when no checkpoint exists yet): `scenarios/train_deadly_corridor.py` starts from `models/ppo_deadly_corridor.zip` (its pre-shaping baseline run — it trains under the `ppo_deadly_corridor_shaped` identity since the reward function changed); `scenarios/train_health_gathering_supreme.py` starts from `models/latest/ppo_health_gathering.zip` (same task, harder maze). If that file is missing the script stops with an error instead of silently starting from random weights; pass `--no-warm-start` to train from scratch on purpose. (The `deadly_corridor` baseline file is currently missing from this machine.) Both carry weights over but reset the timestep/TensorBoard counter — expect a jump/dip in the reward curve at the handoff.
 
 ## Project structure
 
@@ -265,6 +265,7 @@ training_utils.py                 OverwriteCheckpointCallback (single-file
                                    UnshapedEvalCallback / evaluate_unshaped
                                    (periodic all-bonuses-off eval score) ->
                                    both append to logs/training_history.jsonl
+tests/                            python -m unittest discover -s tests -t .
 ablation.py                       Reward-shaping ablation harness: runs one
                                    scenario from scratch per named knob set,
                                    short fixed-seed budget, compares on the

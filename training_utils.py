@@ -1,12 +1,80 @@
 """Shared training helpers used by every scenarios/train_*.py, via train_common.run_training."""
 
 import json
+import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
+
+
+def atomic_save(model, path: str | Path, attempts: int = 20, retry_delay: float = 0.25) -> None:
+    """model.save(path), but path only ever holds a complete model.
+
+    Writes to a temporary sibling, then renames it over path. SB3 writes the
+    zip in place, so killing training mid-save (train_ui.py's Stop button is a
+    taskkill /F) used to destroy the scenario's only checkpoint. Windows
+    refuses the rename while another process (a watch script) has path open,
+    hence the retries; if they run out, PermissionError is raised and both
+    the old model and the temporary file are left intact."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f"{path.stem}.tmp.zip")
+    model.save(tmp_path)
+    for attempt in range(attempts):
+        try:
+            os.replace(tmp_path, path)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(retry_delay)
+
+
+class BestModelKeeper:
+    """Keeps the highest-scoring model ever evaluated for a scenario at a
+    path that later, worse checkpoints never overwrite.
+
+    The score lives in a .json next to the model, so the record survives
+    across runs, including from-scratch ones. `config` holds the non-shaping
+    env kwargs (e.g. doom_skill): scores at different difficulties aren't
+    comparable, so when it changes the old best is renamed with a timestamp
+    and a new record starts."""
+
+    def __init__(self, path: str | Path, config: dict | None = None) -> None:
+        self.path = Path(path)
+        self.meta_path = self.path.with_suffix(".json")
+        self.config = config or {}
+
+    def _read_record(self) -> dict | None:
+        if not (self.path.exists() and self.meta_path.exists()):
+            return None
+        return json.loads(self.meta_path.read_text())
+
+    def update(self, model, score: float, timesteps: int) -> bool:
+        """Saves model if score beats the record. Returns whether it did."""
+        record = self._read_record()
+        if record is not None and record["config"] == self.config:
+            if score <= record["score"]:
+                return False
+        elif self.path.exists():
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            for old in (self.path, self.meta_path):
+                if old.exists():
+                    old.rename(old.with_name(f"{old.stem}_{stamp}{old.suffix}"))
+
+        atomic_save(model, self.path)
+        # Written second: if killed in between, the record is merely too low.
+        self.meta_path.write_text(json.dumps({
+            "score": score,
+            "timesteps": timesteps,
+            "config": self.config,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }, indent=2))
+        return True
 
 
 class OverwriteCheckpointCallback(BaseCallback):
@@ -27,7 +95,13 @@ class OverwriteCheckpointCallback(BaseCallback):
 
     def _on_step(self) -> bool:
         if self.n_calls % self.save_freq == 0:
-            self.model.save(self.save_path)
+            try:
+                atomic_save(self.model, self.save_path)
+            except PermissionError as error:
+                # Not worth ending a run over: the previous checkpoint is
+                # intact and the next interval tries again.
+                print(f"WARNING: checkpoint skipped, {self.save_path} is in use: {error}")
+                return True
             if self.verbose >= 1:
                 print(f"Saved model to {self.save_path} at {self.num_timesteps} timesteps")
         return True
@@ -207,10 +281,12 @@ class UnshapedEvalCallback(BaseCallback):
         n_eval_episodes: int = 5,
         n_stack: int = 4,
         seed: int | None = None,
+        best_model: BestModelKeeper | None = None,
         verbose: int = 0,
     ) -> None:
         super().__init__(verbose)
         self.scenario = scenario
+        self.best_model = best_model
         self.seed = seed  # recorded on the history line (None = unseeded run)
         self.make_env_fn = make_env_fn
         self.unshaped_env_kwargs = unshaped_env_kwargs
@@ -249,6 +325,14 @@ class UnshapedEvalCallback(BaseCallback):
             f"unshaped mean_reward={result['mean_reward']:.2f} "
             f"over {self.n_eval_episodes} episodes"
         )
+        if self.best_model is not None:
+            try:
+                if self.best_model.update(
+                    self.model, result["mean_reward"], int(self.num_timesteps)
+                ):
+                    print(f"[eval] new best model saved to {self.best_model.path}")
+            except PermissionError as error:
+                print(f"WARNING: best model not saved, file in use: {error}")
 
         summary = {
             "kind": "unshaped_eval",
