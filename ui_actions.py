@@ -12,8 +12,9 @@ There are two process slots:
 - self.watch_process: watching. A single process with its own ViZDoom window,
   so it can run alongside training.
 
-Background threads never touch the window. They put lines on
-self.output_queue, and _drain_output_queue shows them every 100 ms.
+_launch starts every script for both slots. Background threads never touch the
+window: they put log lines, and the function to call when they finish, on
+self.output_queue, and _drain_output_queue handles them every 100 ms.
 
 "Visualize Model" is the one feature NOT run as a subprocess: it loads the
 selected level's saved policy and renders its actual CNN architecture with
@@ -45,6 +46,7 @@ import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+from typing import Callable
 
 from levels import (
     LEVEL_DESCRIPTIONS,
@@ -77,6 +79,34 @@ def resolve_python() -> str:
     return str(venv_python) if venv_python.exists() else sys.executable
 
 
+def kill_process_tree(process: subprocess.Popen) -> None:
+    """Kills the process and everything it started. A plain terminate() would
+    leave the SubprocVecEnv workers of train_*.py and ablation.py running."""
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+
+
+def positive_int(raw: str) -> int:
+    """raw as a whole number above zero; ValueError otherwise."""
+    value = int(raw)
+    if value <= 0:
+        raise ValueError
+    return value
+
+
+def scrollable_frame(parent: tk.Misc, padding) -> ttk.Frame:
+    """A frame that scrolls vertically, filling the rest of parent."""
+    canvas = tk.Canvas(parent, borderwidth=0, highlightthickness=0)
+    scrollbar = ttk.Scrollbar(parent, orient="vertical", command=canvas.yview)
+    inner = ttk.Frame(canvas, padding=padding)
+    inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+    canvas.create_window((0, 0), window=inner, anchor="nw")
+    canvas.configure(yscrollcommand=scrollbar.set)
+    canvas.bind("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units"))
+    canvas.pack(side="left", fill="both", expand=True)
+    scrollbar.pack(side="right", fill="y")
+    return inner
+
+
 class ButtonActions:
     """Button handlers for TrainingLauncher (ui_window.py), which inherits
     them. The widgets used here (self.start_button, self.level_var, ...) are
@@ -86,7 +116,6 @@ class ButtonActions:
         """What is running and what is queued. Called before the widgets exist."""
         self.python_exe = resolve_python()
         self.process: subprocess.Popen | None = None
-        self.process_kind: str | None = None  # "training" or "ablation" — which one owns self.process
         self.watch_process: subprocess.Popen | None = None
         self.visualize_busy = False  # True while _render_cnn's background thread runs
         self.auto_train_queue: list[str] = []  # remaining levels, next up first
@@ -95,7 +124,8 @@ class ButtonActions:
         self.watch_all_active = False
         self.watch_all_episodes = 3
         self.watch_all_total = 0  # playlist length, for the "(2/5)" status
-        self.output_queue: queue.Queue[str] = queue.Queue()
+        # Log lines, and functions to call on the main thread.
+        self.output_queue: queue.Queue[str | Callable[[], None]] = queue.Queue()
         self.viz_image: tk.PhotoImage | None = None  # kept alive; Tk drops GC'd images
         self._last_viz_result: tuple[str | None, Path] | None = None  # (error, out_path)
 
@@ -107,20 +137,7 @@ class ButtonActions:
         win.title("Level Descriptions")
         win.geometry("640x520")
 
-        canvas = tk.Canvas(win, borderwidth=0, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(win, orient="vertical", command=canvas.yview)
-        inner = ttk.Frame(canvas, padding=12)
-
-        inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=inner, anchor="nw")
-        canvas.configure(yscrollcommand=scrollbar.set)
-        canvas.bind(
-            "<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units")
-        )
-
-        canvas.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
-
+        inner = scrollable_frame(win, padding=12)
         for level in LEVELS:
             ttk.Label(inner, text=level, font=("TkDefaultFont", 10, "bold")).pack(
                 anchor="w", pady=(10, 0)
@@ -159,21 +176,13 @@ class ButtonActions:
         except ValueError:
             raise ValueError(f"'Seed' must be a whole number or blank, got {raw!r}") from None
 
-    def _start_training(self) -> None:
-        if self.process is not None:
-            return
-
-        try:
-            reward_args = self._reward_args()
-            seed_args = self._seed_args()
-        except ValueError as exc:
-            messagebox.showerror("Invalid value", str(exc))
-            return
-
-        command = [self.python_exe, *LEVELS[self.level_var.get()], *reward_args, *seed_args]
+    def _launch(
+        self, command: list[str], on_done: Callable[[], None], prefix: str = ""
+    ) -> subprocess.Popen:
+        """Starts a script without blocking the window. Its output goes to the
+        log, each line after prefix, and on_done runs when it exits."""
         self._append_log(f"$ {' '.join(command)}\n")
-
-        self.process = subprocess.Popen(
+        process = subprocess.Popen(
             command,
             cwd=PROJECT_ROOT,
             env=CHILD_ENV,
@@ -183,13 +192,36 @@ class ButtonActions:
             bufsize=1,
             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
         )
-        threading.Thread(target=self._read_process_output, daemon=True).start()
 
-        self.process_kind = "training"
+        def read_output() -> None:
+            with process:  # closes the pipe and waits for the exit
+                for line in process.stdout:
+                    self.output_queue.put(prefix + line)
+            self.output_queue.put(on_done)
+
+        threading.Thread(target=read_output, daemon=True).start()
+        return process
+
+    def _start_training(self) -> bool:
+        """Train the selected level. False if it didn't start."""
+        if self.process is not None:
+            return False
+
+        try:
+            reward_args = self._reward_args()
+            seed_args = self._seed_args()
+        except ValueError as exc:
+            messagebox.showerror("Invalid value", str(exc))
+            return False
+
+        command = [self.python_exe, *LEVELS[self.level_var.get()], *reward_args, *seed_args]
+        self.process = self._launch(command, self._on_process_done)
+
         self.start_button.configure(state="disabled")
         self.ablation_button.configure(state="disabled")
         self.stop_button.configure(state="normal")
         self.status_var.set(f"Training: {self.level_var.get()}")
+        return True
 
     def _start_ablation(self) -> None:
         """Launch ablation.py for the selected level — compares no_shaping vs.
@@ -201,9 +233,7 @@ class ButtonActions:
 
         raw_timesteps = self.ablation_timesteps_var.get()
         try:
-            timesteps = int(raw_timesteps)
-            if timesteps <= 0:
-                raise ValueError
+            timesteps = positive_int(raw_timesteps)
         except ValueError:
             messagebox.showerror(
                 "Invalid timesteps", f"{raw_timesteps!r} must be a positive integer."
@@ -221,54 +251,29 @@ class ButtonActions:
         command = [
             self.python_exe, "ablation.py", "--scenario", key, "--timesteps", str(timesteps), *seed_args
         ]
-        self._append_log(f"$ {' '.join(command)}\n")
+        self.process = self._launch(command, self._on_process_done)
 
-        self.process = subprocess.Popen(
-            command,
-            cwd=PROJECT_ROOT,
-            env=CHILD_ENV,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
-        )
-        threading.Thread(target=self._read_process_output, daemon=True).start()
-
-        self.process_kind = "ablation"
         self.start_button.configure(state="disabled")
         self.ablation_button.configure(state="disabled")
         self.stop_ablation_button.configure(state="normal")
         self.stop_button.configure(state="normal")
         self.status_var.set(f"Ablation: {level}")
 
-    def _read_process_output(self) -> None:
-        assert self.process is not None and self.process.stdout is not None
-        for line in self.process.stdout:
-            self.output_queue.put(line)
-        self.process.wait()
-        self.output_queue.put("__PROCESS_DONE__")
-
     def _drain_output_queue(self) -> None:
         try:
             while True:
-                line = self.output_queue.get_nowait()
-                if line == "__PROCESS_DONE__":
-                    self._on_process_done()
-                elif line == "__WATCH_DONE__":
-                    self._on_watch_process_done()
-                elif line == "__VISUALIZE_DONE__":
-                    self._on_visualize_done()
+                item = self.output_queue.get_nowait()
+                if callable(item):
+                    item()
                 else:
-                    self._append_log(line)
+                    self._append_log(item)
         except queue.Empty:
             pass
-        self.after(100, self._drain_output_queue)
+        self._drain_timer = self.after(100, self._drain_output_queue)
 
     def _on_process_done(self) -> None:
         self._append_log("\n[process exited]\n")
         self.process = None
-        self.process_kind = None
         self.start_button.configure(state="normal")
         self.ablation_button.configure(state="normal")
         self.stop_ablation_button.configure(state="disabled")
@@ -278,19 +283,12 @@ class ButtonActions:
             self._advance_auto_train()
 
     def _stop_training(self) -> None:
-        """Stops whichever training-shaped run is in self.process (see
-        self.process_kind) - Start Training's Stop button and the ablation
-        panel's Stop Ablation button both call this, since Training and
-        Ablation share this one process slot."""
+        """Stops whatever is in self.process. Start Training's Stop button and
+        the ablation panel's Stop Ablation button both call this, since
+        Training and Ablation share this one process slot."""
         if self.process is None:
             return
-        # taskkill /T kills the whole process tree — needed because both
-        # train_*.py and ablation.py spawn SubprocVecEnv worker processes
-        # that a plain terminate()/Ctrl+C on just the parent PID would orphan.
-        subprocess.run(
-            ["taskkill", "/F", "/T", "/PID", str(self.process.pid)],
-            capture_output=True,
-        )
+        kill_process_tree(self.process)
         self._append_log("\n[stop requested]\n")
 
     def _open_auto_train_dialog(self) -> None:
@@ -351,16 +349,7 @@ class ButtonActions:
         Watch All dialogs. Each callback gets whether that level has a saved
         model under models/latest/: checked_fn -> initial tick, label_fn ->
         suffix after the level name, enabled_fn -> whether it's selectable."""
-        canvas = tk.Canvas(parent, borderwidth=0, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(parent, orient="vertical", command=canvas.yview)
-        inner = ttk.Frame(canvas, padding=(10, 0))
-        inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=inner, anchor="nw")
-        canvas.configure(yscrollcommand=scrollbar.set)
-        canvas.bind("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units"))
-        canvas.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
-
+        inner = scrollable_frame(parent, padding=(10, 0))
         level_vars: dict[str, tk.BooleanVar] = {}
         for level in LEVELS:
             has_model = (PROJECT_ROOT / MODEL_PATHS[level]).exists()
@@ -376,6 +365,9 @@ class ButtonActions:
         return level_vars
 
     def _start_auto_train(self, levels: list[str]) -> None:
+        if self.process is not None:  # started while the dialog was open
+            messagebox.showerror("Busy", "Stop the current training run before starting Auto-Train.")
+            return
         self.auto_train_queue = levels
         self.auto_train_active = True
         self.auto_train_button.configure(state="disabled")
@@ -401,7 +393,8 @@ class ButtonActions:
         self._append_log(f"\n[auto-train] starting {level}\n")
         self.level_var.set(level)
         self._on_level_changed()  # reset reward fields to this level's own defaults
-        self._start_training()
+        if not self._start_training():  # e.g. an invalid Seed, which would fail every level
+            self._stop_auto_train()
 
     def _stop_auto_train(self) -> None:
         if not self.auto_train_active:
@@ -430,31 +423,12 @@ class ButtonActions:
 
         level = level or self.level_var.get()
         command = [self.python_exe, *WATCH_SCRIPTS[level], *(extra_args or [])]
-        self._append_log(f"$ {' '.join(command)}\n")
-
-        self.watch_process = subprocess.Popen(
-            command,
-            cwd=PROJECT_ROOT,
-            env=CHILD_ENV,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
-        )
-        threading.Thread(target=self._read_watch_process_output, daemon=True).start()
+        self.watch_process = self._launch(command, self._on_watch_process_done, prefix="[watch] ")
 
         self.stop_watch_button.configure(state="normal")
         self.watch_button.configure(state="disabled")
         self.watch_all_button.configure(state="disabled")
         self.watch_status_var.set(f"Watching: {level}")
-
-    def _read_watch_process_output(self) -> None:
-        assert self.watch_process is not None and self.watch_process.stdout is not None
-        for line in self.watch_process.stdout:
-            self.output_queue.put(f"[watch] {line}")
-        self.watch_process.wait()
-        self.output_queue.put("__WATCH_DONE__")
 
     def _on_watch_process_done(self) -> None:
         self._append_log("\n[watch process exited]\n")
@@ -504,9 +478,7 @@ class ButtonActions:
         def _start() -> None:
             raw = episodes_var.get()
             try:
-                episodes = int(raw)
-                if episodes <= 0:
-                    raise ValueError
+                episodes = positive_int(raw)
             except ValueError:
                 messagebox.showerror("Invalid episodes", f"{raw!r} must be a positive integer.")
                 return
@@ -521,6 +493,9 @@ class ButtonActions:
         ttk.Button(button_row, text="Cancel", command=win.destroy).pack(side="right", padx=6)
 
     def _start_watch_all(self, levels: list[str], episodes: int) -> None:
+        if self.watch_process is not None:  # started while the dialog was open
+            messagebox.showerror("Busy", "Stop the current watch before starting Watch All.")
+            return
         self.watch_queue = levels
         self.watch_all_active = True
         self.watch_all_episodes = episodes
@@ -559,7 +534,7 @@ class ButtonActions:
         """Kill the current level's watch; _on_watch_process_done advances."""
         if self.watch_all_active and self.watch_process is not None:
             self._append_log("\n[watch-all] skipping to next level\n")
-            self._kill_watch_process()
+            kill_process_tree(self.watch_process)
 
     def _stop_watching(self) -> None:
         if self.watch_process is None:
@@ -567,16 +542,17 @@ class ButtonActions:
         if self.watch_all_active:
             self._append_log("\n[watch-all] stopped - playlist cleared.\n")
             self._end_watch_all()  # clear first so the exit doesn't advance
-        self._kill_watch_process()
+        kill_process_tree(self.watch_process)
         self._append_log("\n[stop watching requested]\n")
 
-    def _kill_watch_process(self) -> None:
-        if self.watch_process is None:
-            return
-        subprocess.run(
-            ["taskkill", "/F", "/T", "/PID", str(self.watch_process.pid)],
-            capture_output=True,
+    def _has_model(self, level: str) -> bool:
+        """Whether the level has a saved model; tells the user if not."""
+        if (PROJECT_ROOT / MODEL_PATHS[level]).exists():
+            return True
+        messagebox.showerror(
+            "Model not found", f"{MODEL_PATHS[level]} doesn't exist yet - train this level first."
         )
+        return False
 
     def _start_visualize(self) -> None:
         """Render the selected level's saved model architecture — the actual
@@ -589,13 +565,10 @@ class ButtonActions:
             return
 
         level = self.level_var.get()
-        model_path = PROJECT_ROOT / MODEL_PATHS[level]
-        if not model_path.exists():
-            messagebox.showerror(
-                "Model not found", f"{MODEL_PATHS[level]} doesn't exist yet - train this level first."
-            )
+        if not self._has_model(level):
             return
 
+        model_path = PROJECT_ROOT / MODEL_PATHS[level]
         VIZ_RENDERS_DIR.mkdir(exist_ok=True)
         out_path = VIZ_RENDERS_DIR / VIZ_OUTPUT_NAMES[level]
         self._append_log(f"[visualize] rendering {MODEL_PATHS[level]} -> {out_path.relative_to(PROJECT_ROOT)}\n")
@@ -610,8 +583,7 @@ class ButtonActions:
         real actor branch (features_extractor -> mlp_extractor.policy_net ->
         action_net — the CNN this project's agent actually uses to play
         DOOM, not a diagram of the code), renders it with visualtorch, and
-        saves a PNG. Reports back via the same output_queue/__DONE__ pattern
-        the subprocess-based train/watch/export/import actions use."""
+        saves a PNG. Reports back through output_queue, like _launch."""
         error: str | None = None
         try:
             import matplotlib
@@ -670,7 +642,7 @@ class ButtonActions:
             error = str(exc)
 
         self._last_viz_result = (error, out_path)
-        self.output_queue.put("__VISUALIZE_DONE__")
+        self.output_queue.put(self._on_visualize_done)
 
     def _on_visualize_done(self) -> None:
         assert self._last_viz_result is not None
@@ -716,11 +688,7 @@ class ButtonActions:
         choosing (with scenario metadata embedded — see model_io.py)."""
         level = self.level_var.get()
         key = SCENARIO_KEYS[level]
-        if not (PROJECT_ROOT / MODEL_PATHS[level]).exists():
-            messagebox.showerror(
-                "Model not found",
-                f"{MODEL_PATHS[level]} doesn't exist yet - train this level first.",
-            )
+        if not self._has_model(level):
             return
         dest = filedialog.asksaveasfilename(
             title=f"Export {level} model",
@@ -778,16 +746,10 @@ class ButtonActions:
             messagebox.showerror("Import failed", result.stderr or "See log for details.")
 
     def _on_close(self) -> None:
-        if self.process is not None:
-            subprocess.run(
-                ["taskkill", "/F", "/T", "/PID", str(self.process.pid)],
-                capture_output=True,
-            )
-        if self.watch_process is not None:
-            subprocess.run(
-                ["taskkill", "/F", "/T", "/PID", str(self.watch_process.pid)],
-                capture_output=True,
-            )
+        for process in (self.process, self.watch_process):
+            if process is not None:
+                kill_process_tree(process)
+        self.after_cancel(self._drain_timer)
         # No process to kill for _render_cnn — it's a daemon thread in this
         # same process, not a subprocess, so it's dropped when we exit below.
         self.destroy()

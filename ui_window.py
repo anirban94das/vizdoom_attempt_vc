@@ -72,7 +72,7 @@ class TrainingLauncher(ButtonActions, tk.Tk):
         self._build_menu()
         self._build_widgets()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
-        self.after(100, self._drain_output_queue)
+        self._drain_output_queue()  # reschedules itself from here on
 
     def _build_menu(self) -> None:
         menubar = tk.Menu(self)
