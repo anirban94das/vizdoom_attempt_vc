@@ -18,10 +18,10 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
 
 import training_utils
+from train import parse_args
 from envs.common import TimeoutAsTruncation, make_vizdoom_env
 from train_common import (
     INITIAL_LEARNING_RATE,
-    build_parser,
     choose_start,
     linear_schedule,
     restart_lr_schedule,
@@ -163,8 +163,8 @@ class ChooseStartTest(TempDirTest):
         self.assertEqual(choose_start(self.model, None), ("fresh", None))
 
     def test_flag_is_off_by_default(self):
-        self.assertFalse(build_parser({}).parse_args([]).no_warm_start)
-        self.assertTrue(build_parser({}).parse_args(["--no-warm-start"]).no_warm_start)
+        self.assertFalse(parse_args(["basic"]).no_warm_start)
+        self.assertTrue(parse_args(["basic", "--no-warm-start"]).no_warm_start)
 
 
 class FakeModel:

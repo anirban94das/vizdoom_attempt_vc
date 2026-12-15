@@ -42,7 +42,7 @@ import models. Behind each button it runs the same scripts listed below.
 ## 4. Train an agent
 
 ```powershell
-python scenarios/train_basic.py
+python train.py basic
 ```
 This trains a PPO agent with a CNN policy on `basic.wad`, the simplest scenario: shoot
 the one monster. It runs 12 game copies in parallel and trains for 100k steps. It
@@ -57,13 +57,15 @@ saves to `models/latest/ppo_basic.zip` about every 10k steps.
 - If a game engine gets stuck while starting, the run prints an error after 30 seconds and
   restarts its workers by itself, up to 3 times. You don't need to do anything.
 
-Other scenarios work the same way. Each one has its own script in `scenarios/`:
+Every other level works the same way; only the name changes:
 ```powershell
-python scenarios/train_defend_the_line.py
-python scenarios/train_deadly_corridor.py
-python scenarios/train_health_gathering.py
-# ...and so on: one train_*.py for each scenario in scenarios/
+python train.py defend_the_line
+python train.py health_gathering
 ```
+The levels are `basic`, `simpler_basic`, `rocket_basic`, `basic_audio`, `deadly_corridor`,
+`defend_the_center`, `defend_the_line`, `health_gathering`, `health_gathering_supreme`,
+`my_way_home`, `predict_position` and `take_cover`.
+
 `deadly_corridor` and `health_gathering_supreme` start from another trained model when
 they have no model of their own. If that file is missing, they stop with an error. Add
 `--no-warm-start` to train from scratch instead. The saved `deadly_corridor` model only
@@ -71,18 +73,18 @@ runs forward, and with the current rewards a new one may too (see "Running past 
 enemies pays" in README.md). If you still want to retrain it, move the old one out of
 `models/latest/` first:
 ```powershell
-python scenarios/train_deadly_corridor.py --no-warm-start
+python train.py deadly_corridor --no-warm-start
 ```
 
-Full DOOM levels use one script with the map as a parameter:
+Full DOOM levels are named after their map, `doom_E1M1` to `doom_E4M9` and `doom_MAP01` to `doom_MAP32`:
 ```powershell
-python scenarios/train_doom_level.py --map E1M1 --skill 3
+python train.py doom_E1M1 --skill 3
 ```
 
-Useful flags that every train script accepts:
+Useful flags:
 ```powershell
-python scenarios/train_basic.py --seed 0                        # a repeatable run
-python scenarios/train_deadly_corridor.py --kill-reward-bonus 30  # change a reward-shaping value
+python train.py basic --seed 0                        # a repeatable run
+python train.py deadly_corridor --kill-reward-bonus 30  # change a reward-shaping value
 ```
 
 ## 5. Watch training progress (TensorBoard)
@@ -99,9 +101,9 @@ bonus rewards, which is the fairer number). Past runs are summarized in
 ## 6. Watch the agent play
 
 ```powershell
-python scenarios/watch_agent.py                   # basic.wad
-python scenarios/watch_agent_defend_the_line.py   # same name pattern for each scenario
-python scenarios/watch_agent_doom_level.py --map E1M1
+python watch.py basic
+python watch.py defend_the_line
+python watch.py doom_E1M1
 ```
 This opens a game window and plays with the saved model. Before each episode it loads
 the newest checkpoint again, so you can leave it running next to training and watch
@@ -111,8 +113,8 @@ until you press Ctrl+C.
 To play every level that has a trained model, one after another, and print a final
 score table:
 ```powershell
-python scenarios/watch_all.py --list          # show which levels have a model
-python scenarios/watch_all.py --episodes 3
+python watch_all.py --list          # show which levels have a model
+python watch_all.py --episodes 3
 ```
 
 ## 7. Extras

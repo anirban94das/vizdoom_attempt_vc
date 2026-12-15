@@ -5,7 +5,7 @@ Usage:
     python import_model.py corridor_v1.zip --scenario deadly_corridor --force
 
 Installs the file as models/latest/<that scenario's model>.zip — the file
-auto-resume and watch_agent_*.py read — after backing up the existing model
+auto-resume and watch.py read — after backing up the existing model
 to models/backups/. Refuses a file whose embedded export metadata names a
 different scenario unless --force (exit code 3, which train_ui.py's Import
 button uses to offer an override). Don't import while that scenario is
@@ -15,7 +15,8 @@ training: the next checkpoint save would overwrite the import.
 import argparse
 import sys
 
-from model_io import SCENARIO_MODELS, ScenarioMismatchError, import_model
+from levels import KEYS_HELP
+from model_io import ScenarioMismatchError, import_model
 
 EXIT_MISMATCH = 3  # distinct code so train_ui.py can offer a force-retry
 
@@ -26,7 +27,7 @@ def main() -> int:
     parser.add_argument(
         "--scenario",
         required=True,
-        help=f"one of: {', '.join(sorted(SCENARIO_MODELS))}, or doom_<MAP> (e.g. doom_E1M1)",
+        help=KEYS_HELP,
     )
     parser.add_argument("--force", action="store_true", help="ignore a scenario-tag mismatch")
     args = parser.parse_args()
@@ -43,7 +44,7 @@ def main() -> int:
     print(f"Imported into: {target}")
     if backup is not None:
         print(f"Previous model backed up to: {backup}")
-    print("Training auto-resume and watch_agent_*.py will now use the imported model.")
+    print("Training auto-resume and watch.py will now use the imported model.")
     return 0
 
 

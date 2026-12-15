@@ -39,7 +39,7 @@ adds scenario lookup, agent-reached frames and button names. Standalone use
         # random input frame, shape sanity-check only.
 
     python visualize_cnn_diagnostics.py --model models/latest/ppo_basic.zip --env basic
-        # real trained model, a live frame played out of envs/basic_env.py.
+        # real trained model, a live frame from the basic level.
 
 Install requirements: torch, matplotlib (both in requirements.txt).
 --env / --model additionally need this project's own stable_baselines3 /
@@ -152,26 +152,17 @@ def to_frame01(raw: np.ndarray) -> torch.Tensor:
     return torch.from_numpy(arr / 255.0)
 
 
-def make_env_factory(env_name: str):
-    if env_name == "basic":
-        from envs.basic_env import make_basic_env as factory
-    elif env_name == "deadly_corridor":
-        from envs.deadly_corridor_env import make_deadly_corridor_env as factory
-    else:
-        raise ValueError(f"Unknown --env {env_name!r}; expected 'basic' or 'deadly_corridor'")
-    return factory
-
-
 def grab_frames_from_env(env_name: str, n_frames: int, n_stack: int = N_STACK, seed: int | None = None) -> np.ndarray:
     """Plays the real scenario with random actions and returns a batch of
     stacked frames exactly as this project's own VecFrameStack pipeline
     would hand them to the policy (channel-first, uint8-range 0-255).
-    Reuses envs/*_env.py + VecFrameStack rather than reimplementing the
+    Reuses the level's make_env + VecFrameStack rather than reimplementing the
     frame-stacking order by hand, so this is guaranteed to match training."""
     from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
 
-    factory = make_env_factory(env_name)
-    vec_env = DummyVecEnv([lambda: factory(render_mode=None)])
+    from levels import get_level
+
+    vec_env = DummyVecEnv([get_level(env_name).make_env])
     vec_env = VecFrameStack(vec_env, n_stack=n_stack)
     if seed is not None:
         try:

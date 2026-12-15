@@ -23,15 +23,11 @@ Differences from the scenario envs, all handled here:
   default here is 21000 (10 min) so early training gets more resets.
 - Reward: the cfgs only score map_exit_reward=1 and nothing else. Overrides:
   map_exit_reward=1000 (finishing the level should dominate everything) and
-  death_penalty=100, plus this factory's shaping defaults — the full
-  deadly_corridor combat set (kill/hit/weapon) + exploration (these are big
-  maps to navigate) + health/armor deltas (pickups matter over a 10-minute
-  episode).
+  death_penalty=100. The bonuses on top are in levels.py (full_level).
 - Buffers: the cfgs enable audio + automap buffers; both are disabled here
   (audio needs OpenAL and can fail at init; neither is in our observation).
 """
 
-import re
 from pathlib import Path
 
 import gymnasium as gym
@@ -40,56 +36,30 @@ from envs.common import make_vizdoom_env
 
 WADS_DIR = Path(__file__).resolve().parent.parent / "wads"
 
-_EPISODE_MAP = re.compile(r"^E[1-4]M[1-9]$")  # doom.wad / freedoom1.wad slots
-_LEVEL_MAP = re.compile(r"^MAP(0[1-9]|[12][0-9]|3[0-2])$")  # doom2 / freedoom2 slots
-
 
 def resolve_game(map_id: str) -> tuple[str, Path | None]:
     """Maps e.g. "E1M1" -> ("Doom", wads/doom.wad) if the commercial WAD is
     present, else ("Freedoom1", None) — None meaning "use the freedoom WAD
     bundled with the vizdoom package" (its cfg's default doom_game_path)."""
-    map_id = map_id.upper()
-    if _EPISODE_MAP.match(map_id):
+    if map_id.startswith("E"):
         wad = WADS_DIR / "doom.wad"
         return ("Doom", wad) if wad.exists() else ("Freedoom1", None)
-    if _LEVEL_MAP.match(map_id):
-        wad = WADS_DIR / "doom2.wad"
-        return ("Doom2", wad) if wad.exists() else ("Freedoom2", None)
-    raise ValueError(
-        f"Unrecognized map {map_id!r}: expected E1M1..E4M9 (DOOM) or MAP01..MAP32 (DOOM II)."
-    )
-
-
-# Knobs turned on by default for full levels: the deadly_corridor combat set
-# + exploration (big maps to navigate) + health/armor deltas (pickups matter
-# over a 10-minute episode). Every knob not named here defaults off in
-# make_vizdoom_env; a train_doom_level.py --flag overrides any of these.
-SHAPING_DEFAULTS = {
-    "kill_reward_bonus": 20.0,
-    "hit_reward_bonus": 5.0,
-    "exploration_bonus_per_cell": 1.0,
-    "weapon_pickup_bonus": 15.0,
-    "health_change_bonus": 1.0,
-    "armor_change_bonus": 0.5,
-}
+    wad = WADS_DIR / "doom2.wad"
+    return ("Doom2", wad) if wad.exists() else ("Freedoom2", None)
 
 
 def make_doom_level_env(
-    map_id: str = "E1M1",
-    skill: int = 3,
+    map_id: str,
     render_mode: str | None = None,
     frame_skip: int = 4,
+    doom_skill: int = 3,
     episode_timeout: int = 21000,
     map_exit_reward: float = 1000.0,
     death_penalty: float = 100.0,
-    **shaping_overrides: float,
+    **shaping: float,
 ) -> gym.Env:
-    map_id = map_id.upper()
     game, wad = resolve_game(map_id)
-    if not 1 <= skill <= 5:
-        raise ValueError(f"skill must be 1..5, got {skill}")
-
-    env_id = f"Vizdoom{game}{map_id}-S{skill}-v0"
+    env_id = f"Vizdoom{game}{map_id}-S{doom_skill}-v0"
     extra = dict(
         max_buttons_pressed=1,  # Discrete actions, consistent with every other scenario
         episode_timeout=episode_timeout,
@@ -108,6 +78,6 @@ def make_doom_level_env(
         env_id,
         render_mode=render_mode,
         frame_skip=frame_skip,
-        **{**SHAPING_DEFAULTS, **shaping_overrides},
+        **shaping,
         **extra,
     )

@@ -16,14 +16,15 @@ script.
 import argparse
 import sys
 
-from model_io import SCENARIO_MODELS, export_model
+from levels import KEYS_HELP
+from model_io import export_model
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "scenario",
-        help=f"one of: {', '.join(sorted(SCENARIO_MODELS))}, or doom_<MAP> (e.g. doom_E1M1)",
+        help=KEYS_HELP,
     )
     parser.add_argument("--out", default=None, help="destination file (default: exports/...)")
     args = parser.parse_args()

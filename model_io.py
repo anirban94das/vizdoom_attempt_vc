@@ -13,7 +13,7 @@ e.g. the Deadly Corridor model with a Basic export (different action spaces
 helpful error).
 
 Importing copies the file over the scenario's models/latest/*.zip — the
-exact file auto-resume and watch_agent_*.py read — after backing up the
+exact file auto-resume and watch.py read — after backing up the
 existing one to models/backups/<name>_<timestamp>.zip. Nothing else needs
 updating: training resumes from the imported weights on the next run.
 """
@@ -25,29 +25,11 @@ from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent
-LATEST_DIR = PROJECT_ROOT / "models" / "latest"
+from levels import PROJECT_ROOT, get_level
+
 BACKUP_DIR = PROJECT_ROOT / "models" / "backups"
 EXPORTS_DIR = PROJECT_ROOT / "exports"
 METADATA_NAME = "export_metadata.json"
-
-# Scenario key -> model filename under models/latest/. Keys are what the CLIs
-# take and what gets stamped into export metadata. Full-game levels aren't
-# listed: any "doom_<MAP>" key resolves dynamically (see resolve_model_path).
-SCENARIO_MODELS = {
-    "basic": "ppo_basic.zip",
-    "deadly_corridor": "ppo_deadly_corridor_shaped.zip",
-    "defend_the_center": "ppo_defend_the_center.zip",
-    "defend_the_line": "ppo_defend_the_line.zip",
-    "health_gathering": "ppo_health_gathering.zip",
-    "health_gathering_supreme": "ppo_health_gathering_supreme.zip",
-    "my_way_home": "ppo_my_way_home.zip",
-    "predict_position": "ppo_predict_position.zip",
-    "take_cover": "ppo_take_cover.zip",
-    "rocket_basic": "ppo_rocket_basic.zip",
-    "simpler_basic": "ppo_simpler_basic.zip",
-    "basic_audio": "ppo_basic_audio.zip",
-}
 
 
 class ScenarioMismatchError(Exception):
@@ -56,14 +38,7 @@ class ScenarioMismatchError(Exception):
 
 
 def resolve_model_path(scenario: str) -> Path:
-    if scenario in SCENARIO_MODELS:
-        return LATEST_DIR / SCENARIO_MODELS[scenario]
-    if scenario.startswith("doom_"):
-        return LATEST_DIR / f"ppo_{scenario}.zip"  # e.g. doom_E1M1 -> ppo_doom_E1M1.zip
-    known = ", ".join(sorted(SCENARIO_MODELS))
-    raise ValueError(
-        f"Unknown scenario {scenario!r}. Known: {known}, or doom_<MAP> (e.g. doom_E1M1)."
-    )
+    return PROJECT_ROOT / get_level(scenario).model_path
 
 
 def _package_versions() -> dict[str, str]:

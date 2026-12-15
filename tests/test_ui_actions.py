@@ -6,10 +6,11 @@ watching, so no engine starts. Windows only, like the UI itself."""
 import sys
 import time
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 import ui_actions
-from levels import LEVELS, WATCH_SCRIPTS
+from levels import LEVELS
 from ui_window import TrainingLauncher
 
 QUICK = ["-c", "print('script ran')"]
@@ -20,10 +21,18 @@ FIRST, SECOND = list(LEVELS)[:2]
 @unittest.skipUnless(sys.platform == "win32", "the UI uses taskkill")
 class ButtonTest(unittest.TestCase):
     def setUp(self):
-        for table in (LEVELS, WATCH_SCRIPTS):
-            patch = mock.patch.dict(table, {FIRST: QUICK, SECOND: QUICK})
-            patch.start()
-            self.addCleanup(patch.stop)
+        self.first, self.second = (
+            SimpleNamespace(
+                key=LEVELS[name].key,
+                all_rewards=LEVELS[name].all_rewards,
+                train_command=QUICK,
+                watch_command=QUICK,
+            )
+            for name in (FIRST, SECOND)
+        )
+        patch = mock.patch.dict(LEVELS, {FIRST: self.first, SECOND: self.second})
+        patch.start()
+        self.addCleanup(patch.stop)
         patch = mock.patch.object(ui_actions, "messagebox")
         self.messagebox = patch.start()
         self.addCleanup(patch.stop)
@@ -48,7 +57,7 @@ class ButtonTest(unittest.TestCase):
         self.assertEqual(str(self.app.start_button["state"]), "normal")
 
     def test_stop_kills_the_script(self):
-        LEVELS[FIRST] = SLOW
+        self.first.train_command = SLOW
         self.app.start_button.invoke()
         self.wait_until(lambda: "\nslow started\n" in self.log())
         self.app.stop_button.invoke()
@@ -68,7 +77,7 @@ class ButtonTest(unittest.TestCase):
         self.assertEqual(str(self.app.auto_train_button["state"]), "normal")
 
     def test_auto_train_leaves_a_running_script_alone(self):
-        LEVELS[FIRST] = SLOW
+        self.first.train_command = SLOW
         self.app.start_button.invoke()
         self.app._start_auto_train([SECOND])
         self.messagebox.showerror.assert_called_once()
@@ -76,7 +85,7 @@ class ButtonTest(unittest.TestCase):
         self.assertIsNone(self.app.process.poll())
 
     def test_watch_all_and_next_level(self):
-        WATCH_SCRIPTS[FIRST] = SLOW
+        self.first.watch_command = SLOW
         self.app._start_watch_all([FIRST, SECOND], episodes=1)
         self.wait_until(lambda: "[watch] slow started\n" in self.log())
         self.app.next_level_button.invoke()

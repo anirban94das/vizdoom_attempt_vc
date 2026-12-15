@@ -25,14 +25,14 @@ This came up early in the project and was deliberately ruled out: ViZDoom needs 
     
 ## The levels
 
-Every single-player ViZDoom training scenario is implemented, each with its own train/watch script and its own model:
+Every single-player ViZDoom training scenario is implemented, each with its own model:
 
 - **Trained and working:** `basic` (one room, one monster — proved the pipeline).
 - **Trained, but only knows one trick:** `defend_the_line` (stand your ground and shoot what comes at you). It gets about 11 kills per round, but so does simply holding down the fire button, so it hasn't shown it can aim yet.
 - **Trained, but it never shoots:** `deadly_corridor` (corridor full of enemies; its sparse built-in reward is augmented with **reward shaping** — bonus reward for hits, kills, exploring new ground, picking up weapons). First it learned to cheat (see "A lesson in reward hacking" below). With the cheat fixed, a second try from scratch still never fired: it just runs forward, which turns out to pay very well.
 - **Have a saved model, not checked yet:** `simpler_basic`, `rocket_basic`, and `basic_audio` (the network gets *sound* as well as pixels — it only had a short ~50k-step run, which proved the sound part works on this PC but was too short to learn anything).
 - **Implemented, still to be trained:** `defend_the_center` (stand your ground, turn and shoot), `health_gathering` (+ a harder `supreme` maze variant — grab medkits, survive an acid floor), `my_way_home` (find your way out of a maze), `predict_position` (lead a moving target with one rocket), and `take_cover` (pure dodging).
-- **Actual DOOM levels (also still to be trained):** `scenarios/train_doom_level.py --map E1M1` (or any map up to `E4M9` / `MAP32`) trains on real game maps. Out of the box it uses Freedoom (free, bundled with vizdoom); if you own DOOM/DOOM II, drop `doom.wad`/`doom2.wad` into `wads/` and they're used automatically.
+- **Actual DOOM levels (also still to be trained):** `train.py doom_E1M1` (or any map up to `E4M9` / `MAP32`) trains on real game maps. Out of the box it uses Freedoom (free, bundled with vizdoom); if you own DOOM/DOOM II, drop `doom.wad`/`doom2.wad` into `wads/` and they're used automatically.
 
 Reward shaping is per-level: each scenario's env module turns on only the bonuses that match its objective (e.g. exploration bonus for the maze levels, health-change bonus for the medkit levels, nothing at all for `basic`). Every knob is editable in the UI or via CLI flags.
 
@@ -71,10 +71,10 @@ Pick any of the 14 levels, tweak reward-bonus values if you want, hit Start Trai
 Or from the command line:
 ```powershell
 .venv\Scripts\Activate.ps1
-python scenarios/train_basic.py            # one scenarios/train_*.py per level — never two at once
-python scenarios/train_doom_level.py --map E1M1   # a real DOOM level
-python scenarios/watch_agent.py            # separate terminal, see it actually play, live
-python scenarios/watch_all.py --episodes 3 # watch every trained level, 3 rounds each, with a score table at the end
+python train.py basic                     # or any other level name — never two at once
+python train.py doom_E1M1                 # a real DOOM level
+python watch.py basic                     # separate terminal, see it actually play, live
+python watch_all.py --episodes 3          # watch every trained level, 3 rounds each, with a score table at the end
 tensorboard --logdir logs/tensorboard     # reward/loss curves over time
 python export_model.py basic              # / import_model.py <file> --scenario basic
 python ablation.py --scenario basic --timesteps 20000   # see "Future enhancements" #1/#2 below
@@ -82,11 +82,10 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 
 ## Where things live
 
-- `envs/` — the Gymnasium environment setup: one `*_env.py` per level holding its reward-shaping defaults, plus shared screen preprocessing in `common.py` and the reward bonuses in `reward_shaping.py`
-- `scenarios/` — one short PPO training entry point (`train_*.py`) and one live viewer (`watch_agent_*.py`) per level; run them from the repo root. The shared machinery lives in `train_common.py`
-- `scenarios/watch_all.py` — the "highlight reel": watches every trained level in turn (what the UI's Watch All button does)
-- `scenarios/_bootstrap.py` — tiny helper each scenario script imports first so it can still find `train_common` / `envs` from the subfolder
-- `levels.py` — the list of levels the GUI shows: which scripts to run, where each model is saved, descriptions, default bonuses
+- `envs/` — the Gymnasium environment setup: shared screen preprocessing in `common.py`, the reward bonuses in `reward_shaping.py`, and the two special cases (sound, and full DOOM levels)
+- `train.py` and `watch.py` — train or watch one level: `python train.py basic`. The shared machinery lives in `train_common.py`
+- `watch_all.py` — the "highlight reel": watches every trained level in turn (what the UI's Watch All button does)
+- `levels.py` — everything that differs between levels, one entry each: rewards, training length, model file, description. To change or add a level, edit this file
 - `train_ui.py` — the file you run to open the GUI, a wrapper around all of the above. Its code is in `ui_window.py` (what the window looks like) and `ui_actions.py` (what each button does)
 - `model_io.py` + `export_model.py` / `import_model.py` — save a trained model to one file / load one back in (what the UI's Export/Import buttons run)
 - `ablation.py` — runs one level several times from scratch with different bonus settings and prints a table comparing them, using the "fair scorecard" from Future enhancement #1 below (already built)
@@ -113,7 +112,7 @@ Things that could make the agent learn better or make experimenting easier, in p
 6. **Show the network the HUD numbers directly.** Health, ammo and kill count are already read off the game for reward shaping; feeding them into the network as numbers means it doesn't have to learn to read the on-screen digits from pixels.
 7. **Groundwork for the LLM planner idea.** Before putting an LLM anywhere near the controls, just log a short text description of the game state (health, ammo, enemies in view, how much has been explored) plus a screenshot every few seconds while training runs. That gives real data to test planner prompts against offline, with no risk to training.
 8. **Let a human show it the ropes first.** Record 10–15 minutes of a person playing a level (ViZDoom has a spectator mode for this), teach the network to imitate those moves, *then* hand over to PPO. Skips the long phase where the agent wanders into walls.
-9. **Housekeeping for experiments.** Short video clips of test episodes, a `--seed` option so runs are repeatable, and a simple results table built from `logs/training_history.jsonl`. **The `--seed` part is built:** `python scenarios/train_basic.py --seed 0` (or the **Seed** box in the launcher) makes a fresh run repeatable — run it twice and the reward curves line up closely. Leave it blank for a random run. The videos and results table aren't built yet.
+9. **Housekeeping for experiments.** Short video clips of test episodes, a `--seed` option so runs are repeatable, and a simple results table built from `logs/training_history.jsonl`. **The `--seed` part is built:** `python train.py basic --seed 0` (or the **Seed** box in the launcher) makes a fresh run repeatable — run it twice and the reward curves line up closely. Leave it blank for a random run. The videos and results table aren't built yet.
 
 10. **Make training faster. ✅ Built.** Training runs several copies of the game side by side, but the copies used to spend most of their time *waiting* — like a team where everyone pauses for a few hundredths of a second before each move. The cause was Windows' default timer, which only ticks about 64 times a second, so even a tiny wait could last a whole tick. Each copy now asks Windows for a faster timer. In a short test on Basic, the same training run took 49 seconds instead of 136. Nothing to turn on.
 11. **Stop the startup freeze. ✅ Built.** Now and then a training run got stuck before it began, because two game copies starting at the same moment could pick the same secret name and get their messages mixed up. The copies now start one at a time. If one still gets stuck, training notices after 30 seconds and starts them all again.

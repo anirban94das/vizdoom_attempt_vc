@@ -18,14 +18,14 @@ Usage:
     python ablation.py --scenario doom_E1M1 --timesteps 30000
     python ablation.py --scenario health_gathering --knobs my_knobsets.json
 
---target-kl defaults to 0.03 (matching train_common.build_parser's project-
+--target-kl defaults to 0.03 (matching train.py's project-
 wide default - a PPO policy-collapse guard, see train_common.py's module
-docstring); --ent-coef defaults to 0.0 except deadly_corridor's real
-train_*.py script, which uses 0.01.
+docstring); --ent-coef defaults to 0.0 here, even for deadly_corridor, whose
+real training uses 0.01.
 
 Without --knobs, compares two configurations: "no_shaping" (every one of the
 nine reward knobs at 0.0) against "scenario_defaults" (that scenario's
-envs/*_env.py SHAPING_DEFAULTS) - the most basic and most useful ablation
+rewards in levels.py) - the most basic and most useful ablation
 question ("is shaping actually helping on this scenario at all?").
 
 --knobs points to a JSON file of {name: {knob: value, ...}}, e.g.:
@@ -34,53 +34,21 @@ Any of the nine knobs left unspecified in a set defaults to 0.0 (not to the
 scenario's own defaults) - knob sets are absolute reward configurations, not
 deltas on top of anything.
 
-Do not run alongside a real train_*.py - like any train_common.run_training
+Do not run alongside train.py - like any train_common.run_training
 call, this spawns N_ENVS SubprocVecEnv workers per knob-set (sequentially,
 one knob-set at a time, so only one set of workers exists at once).
 """
 
 import argparse
-import importlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
 
 from stable_baselines3 import PPO
 
-import model_io
 import train_common
+from levels import KEYS_HELP, get_level
 from training_utils import evaluate_unshaped
-
-
-def _resolve_scenario(scenario: str, map_id: str | None, skill: int):
-    """Returns (make_env_fn, shaping_defaults, policy, n_stack, static_env_kwargs).
-    static_env_kwargs are non-shaping env-factory kwargs (only doom_<MAP>'s
-    map_id/skill today) that every knob-set's run must also receive."""
-    if scenario.startswith("doom_"):
-        from envs.doom_level_env import SHAPING_DEFAULTS, make_doom_level_env
-
-        resolved_map = (map_id or scenario[len("doom_") :]).upper()
-        return (
-            make_doom_level_env,
-            dict(SHAPING_DEFAULTS),
-            "CnnPolicy",
-            4,
-            {"map_id": resolved_map, "skill": skill},
-        )
-
-    if scenario not in model_io.SCENARIO_MODELS:
-        known = ", ".join(sorted(model_io.SCENARIO_MODELS))
-        raise ValueError(f"Unknown scenario {scenario!r}. Known: {known}, or doom_<MAP> (e.g. doom_E1M1).")
-
-    # Every envs/<key>_env.py follows the same make_<key>_env / SHAPING_DEFAULTS
-    # naming, so this avoids a third hand-maintained copy of what levels.py
-    # and each train_*.py already declare.
-    module = importlib.import_module(f"envs.{scenario}_env")
-    make_env_fn = getattr(module, f"make_{scenario}_env")
-    shaping_defaults = dict(getattr(module, "SHAPING_DEFAULTS", {}))
-    policy = "MultiInputPolicy" if scenario == "basic_audio" else "CnnPolicy"
-    n_stack = 1 if scenario == "basic_audio" else 4
-    return make_env_fn, shaping_defaults, policy, n_stack, {}
 
 
 def _load_knob_sets(knobs_path: Path | None, shaping_defaults: dict) -> dict[str, dict[str, float]]:
@@ -116,13 +84,13 @@ def run_ablation(
     ent_coef: float,
     target_kl: float | None,
     knobs_path: Path | None,
-    map_id: str | None,
-    skill: int,
+    skill: int | None,
 ) -> dict[str, dict[str, float]]:
-    make_env_fn, shaping_defaults, policy, n_stack, static_env_kwargs = _resolve_scenario(
-        scenario, map_id, skill
-    )
-    knob_sets = _load_knob_sets(knobs_path, shaping_defaults)
+    level = get_level(scenario)
+    if skill is not None and level.skill is None:
+        raise ValueError(f"{scenario} has no --skill setting")
+    static_env_kwargs = level.skill_kwargs(skill)  # every knob set's run gets these too
+    knob_sets = _load_knob_sets(knobs_path, level.rewards)
     unshaped_env_kwargs = {**static_env_kwargs, **train_common.ZERO_SHAPING_KWARGS}
 
     ablation_root = Path("models/ablation") / scenario
@@ -139,14 +107,14 @@ def run_ablation(
         print(f"\n=== ablation: {scenario} / {name} ({timesteps} steps, seed={seed}) ===")
         print(f"    shaping: {shaping}")
         train_common.run_training(
-            make_env_fn=make_env_fn,
+            make_env_fn=level.make_env,
             env_kwargs={**static_env_kwargs, **shaping},
             scenario=f"ablation_{scenario}_{name}",
             model_path=model_path,
             total_timesteps=timesteps,
             args=args_ns,
-            policy=policy,
-            n_stack=n_stack,
+            policy=level.policy,
+            n_stack=level.n_stack,
             eval_freq=eval_freq,
             n_eval_episodes=min(3, eval_episodes),
             seed=seed,
@@ -156,7 +124,7 @@ def run_ablation(
 
         model = PPO.load(model_path, device="cuda")
         final = evaluate_unshaped(
-            model, make_env_fn, unshaped_env_kwargs, n_stack=n_stack, n_episodes=eval_episodes
+            model, level.make_env, unshaped_env_kwargs, n_stack=level.n_stack, n_episodes=eval_episodes
         )
         results[name] = final
         print(f"[ablation] {name}: unshaped mean_reward={final['mean_reward']:.2f} "
@@ -184,7 +152,7 @@ def run_ablation(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scenario", required=True,
-                         help=f"one of {', '.join(sorted(model_io.SCENARIO_MODELS))}, or doom_<MAP>")
+                         help=KEYS_HELP)
     parser.add_argument("--timesteps", type=int, default=20_000,
                          help="short from-scratch training budget per knob-set (default 20000)")
     parser.add_argument("--eval-episodes", type=int, default=10,
@@ -197,12 +165,12 @@ def main() -> None:
     parser.add_argument("--target-kl", type=float, default=0.03,
                          help="PPO policy-collapse guard, aborts an update that drifts too far "
                               "from the rollout policy in one step (default 0.03, matching "
-                              "train_common.build_parser's project-wide default)")
+                              "train.py's)")
     parser.add_argument("--knobs", type=Path, default=None,
                          help="JSON file of {name: {knob: value, ...}}; default compares "
                               "no_shaping vs scenario_defaults")
-    parser.add_argument("--map", default=None, help="doom_<MAP> scenarios only: overrides the map")
-    parser.add_argument("--skill", type=int, default=3, help="doom_<MAP> scenarios only")
+    parser.add_argument("--skill", type=int, choices=range(1, 6), default=None,
+                         help="deadly_corridor and doom_<MAP> only (default 3)")
     args = parser.parse_args()
 
     run_ablation(
@@ -214,7 +182,6 @@ def main() -> None:
         ent_coef=args.ent_coef,
         target_kl=args.target_kl,
         knobs_path=args.knobs,
-        map_id=args.map,
         skill=args.skill,
     )
 
