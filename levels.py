@@ -251,6 +251,10 @@ ALL_LEVELS = [
             "and hit bonuses shape on top."
         ),
     ),
+    # ent_coef and normalize_reward: without them every run ended up only pressing
+    # ATTACK. Unshaped means over 100 episodes (300k steps, seeds 0-2, 2026-12-16):
+    # 19.43, 17.73 and 19.61 with them; 10.58 three times without, the same as a
+    # policy that only presses ATTACK. Random 7.36.
     Level(
         name="Defend the Line",
         key="defend_the_line",
@@ -260,6 +264,8 @@ ALL_LEVELS = [
             "kill_reward_bonus": 20.0,
             "hit_reward_bonus": 5.0,
         },
+        ent_coef=0.01,
+        normalize_reward=True,
         description=(
             "Same fixed-position defense as Defend the Center, but enemies approach from a line "
             "in front rather than surrounding the player, and there's no episode timeout - it "
