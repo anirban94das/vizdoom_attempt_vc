@@ -10,7 +10,7 @@ The agent is a CNN policy trained with **PPO** (via `stable-baselines3`) directl
 
 All 12 single-player scenarios and full-game levels are **implemented**; training progress varies per scenario:
 
-- **Trained and performing well:** `basic` (single room, one monster) and `health_gathering` (survives to the time limit, the maximum score of 2100).
+- **Trained and performing well:** `basic` (single room, one monster) and `health_gathering` (survives to the time limit, the maximum score of 2100). Three 300k-step runs of `health_gathering` scored 2009, 2100 and 2100, using three changes together: paying only for medkits, reward normalization and an entropy bonus. The medkit reward hasn't been tested without the other two.
 - **Trained, with caveats:**
   - `defend_the_line`: ~200k+ steps, about 11 real kills per episode. **That is no better than holding down fire:** over the same 20 episodes, the saved model and a policy that only presses ATTACK got identical results (game score 10.7, 13.1 hits). It hasn't shown any aiming yet.
   - `deadly_corridor`: **the current model never shoots; it plays exactly like a policy that only runs forward.** An early unshaped baseline climbed `ep_rew_mean` from -88 to +151 over 950k steps. The reward-shaped follow-up farmed kill bonuses from monsters killing each other (see Known gotchas). With that fixed, a 301k-step retrain from random weights on 2026-12-11 (the baseline file is missing from this machine) still ended with 0 hits per episode. This may be what the rewards favour rather than failed training: see "Running past the enemies pays" below.
@@ -172,7 +172,7 @@ python train.py doom_E1M1 --skill 3
 python train.py doom_MAP01
 ```
 
-Add `_extra` to any level except `basic_audio` to also give the agent markings for enemies and pickups, plus its health, armor, ammo and weapon as numbers. It trains its own separate model:
+Add `_extra` to any level except `basic_audio` to also give the agent markings for enemies and pickups, plus its health, armor, ammo and weapon as numbers. It trains its own separate model. This is still unproven: the one known result is a single `health_gathering_extra` run, stopped at about 80k steps, that scored 2100 under that level's older reward. `health_gathering_extra` now uses the level's new settings, and that combination is untested:
 
 ```powershell
 python train.py health_gathering_extra
