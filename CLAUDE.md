@@ -25,10 +25,6 @@ python train.py basic_audio                # screen+audio Dict obs; needs OpenAL
 # wads/ (see wads/README.md). One model per map (models/latest/ppo_doom_<MAP>.zip).
 python train.py doom_E1M1 --skill 3
 
-# Any level except basic_audio with extra inputs (item/enemy markings + health,
-# armor, ammo, weapon), as its own model; same key for watch/export/ablation
-python train.py health_gathering_extra
-
 # Reward-shaping flags, on every level (defaults per level: levels.py):
 #   --kill-reward-bonus --hit-reward-bonus --exploration-bonus-per-cell
 #   --exploration-cell-size --weapon-pickup-bonus --damage-dealt-bonus
@@ -43,6 +39,10 @@ python train.py basic --seed 0
 # Watch training progress (reward/loss curves) — all scenarios' runs show
 # up side by side since they share logs/tensorboard
 tensorboard --logdir logs/tensorboard
+
+# Any level except basic_audio with extra inputs (item/enemy markings + health,
+# armor, ammo, weapon), as its own model; same key for watch/export/ablation
+python train.py health_gathering_extra
 
 # Watch the agent actually play, live, in a second terminal — reloads the
 # newest checkpoint between episodes so behavior updates as training runs.
