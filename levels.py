@@ -10,7 +10,7 @@ actually created, so this stays cheap to load.
 import argparse
 import re
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -67,6 +67,7 @@ class Level:
     ent_coef: float = 0.0  # PPO's reward for keeping its choices varied
     warm_start: str | None = None  # model to start from when this level has none
     sound: bool = False  # screen + sound input, which needs a different policy
+    extra_inputs: bool = False  # see envs/extra_inputs.py and with_extra_inputs below
 
     @property
     def model_path(self) -> str:
@@ -84,7 +85,7 @@ class Level:
 
     @property
     def policy(self) -> str:
-        return "MultiInputPolicy" if self.sound else "CnnPolicy"
+        return "MultiInputPolicy" if self.sound or self.extra_inputs else "CnnPolicy"
 
     @property
     def n_stack(self) -> int:
@@ -108,6 +109,8 @@ class Level:
         """Create the game. overrides replace this level's reward bonuses and
         skill, or set anything else make_vizdoom_env accepts."""
         settings = {**self.rewards, **self.skill_kwargs(self.skill), **overrides}
+        if self.extra_inputs:
+            settings["extra_inputs"] = True
         if self.map_id:
             from envs.doom_level_env import make_doom_level_env
 
@@ -365,9 +368,28 @@ LEVELS = {level.name: level for level in ALL_LEVELS}
 _MAP_ID = re.compile(r"E[1-4]M[1-9]|MAP(0[1-9]|[12][0-9]|3[0-2])")
 
 
+def with_extra_inputs(level: Level) -> Level:
+    """The same level, with item/enemy markings and status numbers added to what
+    the agent sees. It's a different network, so it has its own model file and
+    can't start from a screen-only model."""
+    if level.sound or level.extra_inputs:
+        raise ValueError(f"{level.key} can't have extra inputs")
+    return replace(
+        level,
+        name=f"{level.name} + extra inputs",
+        key=f"{level.key}_extra",
+        run_name=f"{Path(level.model_path).stem}_extra",
+        warm_start=None,
+        extra_inputs=True,
+    )
+
+
 def get_level(key: str) -> Level:
     """The level for a command-line key. doom_<MAP> works for every DOOM and
-    DOOM II map, not only the ones listed above."""
+    DOOM II map, not only the ones listed above, and <level>_extra gives any
+    level the extra inputs."""
+    if key.endswith("_extra"):
+        return with_extra_inputs(get_level(key.removesuffix("_extra")))
     for level in ALL_LEVELS:
         if level.key == key:
             return level
@@ -379,6 +401,7 @@ def get_level(key: str) -> Level:
 
 KEYS_HELP = ", ".join(lv.key for lv in ALL_LEVELS if not lv.map_id) + (
     ", or doom_<MAP> for a full level (doom_E1M1..doom_E4M9, doom_MAP01..doom_MAP32)"
+    ". Add _extra to any except basic_audio for the extra inputs"
 )
 
 

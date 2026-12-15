@@ -170,6 +170,13 @@ python train.py doom_E1M1 --skill 3
 python train.py doom_MAP01
 ```
 
+Add `_extra` to any level except `basic_audio` to also give the agent markings for enemies and pickups, plus its health, armor, ammo and weapon as numbers. It trains its own separate model:
+
+```powershell
+python train.py health_gathering_extra
+python watch.py health_gathering_extra
+```
+
 Watch training metrics live:
 
 ```powershell
@@ -234,6 +241,8 @@ envs/common.py                    Shared env plumbing: raw-env launcher (per-
                                    frame_skip=4)
 envs/reward_shaping.py            Opt-in reward bonuses + always-on episode
                                    stats
+envs/extra_inputs.py              Optional enemy/item markings and status
+                                   numbers for <level>_extra
 envs/basic_audio_env.py           The one Dict-observation env: screen + raw
                                    audio waveform, for MultiInputPolicy
 envs/doom_level_env.py            Full DOOM/DOOM II levels: picks the env id
