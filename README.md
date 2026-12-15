@@ -193,7 +193,10 @@ Watch the agent actually play, live, in a second terminal (reloads the latest sa
 python watch.py basic
 python watch.py doom_E1M1 --skill 3
 python watch.py defend_the_line --episodes 3   # stop after N episodes
+python watch.py health_gathering --hd          # large, smooth picture
 ```
+
+`--hd` runs a second copy of the game with the same seed and actions, drawn at 1280x960 on every tic. The agent still sees its own small picture, so it plays the same. It works on every level except `basic_audio`.
 
 Each episode prints a one-line score, e.g. `[episode 2/3] reward 357.0 (shaped) | kills 13 (credited 13) | hits 17 | dmg taken 105 | cells 2`.
 
@@ -256,6 +259,7 @@ envs/reward_shaping.py            Opt-in reward bonuses + always-on episode
                                    stats
 envs/extra_inputs.py              Optional enemy/item markings and status
                                    numbers for <level>_extra
+envs/hd_view.py                   The large second picture for watch.py --hd
 envs/basic_audio_env.py           The one Dict-observation env: screen + raw
                                    audio waveform, for MultiInputPolicy
 envs/doom_level_env.py            Full DOOM/DOOM II levels: picks the env id

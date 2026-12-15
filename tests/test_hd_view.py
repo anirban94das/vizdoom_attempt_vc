@@ -1,0 +1,68 @@
+"""Run from the repo root: python -m unittest discover -s tests -t ."""
+
+import contextlib
+import io
+import unittest
+
+import gymnasium as gym
+import numpy as np
+
+from envs.hd_view import HdView
+
+
+class WalkingGame(gym.Env):
+    """Each tic adds the action to the position; the episode lasts 10 tics."""
+
+    observation_space = gym.spaces.Box(0, 1, (1,), np.float32)
+    action_space = gym.spaces.Discrete(3)
+
+    def __init__(self, frame_skip, drift=0):
+        self.frame_skip, self.drift = frame_skip, drift
+        self.game, self.actions, self.seeds = self, [], []
+
+    def get_game_variable(self, _variable):
+        return float(self.position)
+
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        self.seeds.append(seed)
+        self.position, self.tics = int(self.np_random.integers(1000)), 0
+        return np.zeros(1, np.float32), {}
+
+    def step(self, action):
+        assert self.tics < 10, "stepped after the episode ended"
+        self.actions.append(action)
+        for _ in range(self.frame_skip):
+            if self.tics < 10:
+                self.tics += 1
+                self.position += action + self.drift
+        return np.zeros(1, np.float32), 1.0, self.tics >= 10, False, {}
+
+
+def play(env):
+    """Two episodes, as run_watch does; returns what was printed."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        for _ in range(2):
+            env.reset()
+            done = False
+            while not done:
+                _, reward, done, _, _ = env.step(2)
+    return out.getvalue()
+
+
+class HdViewTest(unittest.TestCase):
+    def test_view_repeats_the_same_game_tic_by_tic(self):
+        agent, view = WalkingGame(4), WalkingGame(1)
+        self.assertEqual(play(HdView(agent, view)), "")
+        self.assertEqual(agent.seeds, view.seeds)
+        self.assertEqual(len(set(agent.seeds)), 2)  # a new episode each time
+        self.assertEqual((len(agent.actions), len(view.actions)), (6, 20))
+
+    def test_warns_once_when_the_games_differ(self):
+        text = play(HdView(WalkingGame(4), WalkingGame(1, drift=1)))
+        self.assertEqual(text.count("WARNING"), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

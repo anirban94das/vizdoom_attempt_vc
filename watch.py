@@ -2,12 +2,14 @@
 
     python watch.py basic
     python watch.py deadly_corridor --episodes 3 --skill 1
+    python watch.py health_gathering --hd
 
 Loads the newest saved model before every episode, so it can run next to
 train.py in a second terminal. To watch every level in turn, use watch_all.py.
 """
 
 import argparse
+from functools import partial
 
 from levels import KEYS_HELP, level_argument
 from train_common import run_watch
@@ -21,11 +23,22 @@ def main() -> None:
         "--skill", type=int, choices=range(1, 6),
         help="Doom difficulty; only for deadly_corridor and full levels (default 3).",
     )
+    parser.add_argument(
+        "--hd", action="store_true",
+        help="Large, smooth picture. Runs a second game for it, so the agent plays the same.",
+    )
     args = parser.parse_args()
+    if args.hd and args.level.sound:
+        parser.error(f"{args.level.key} doesn't support --hd")
     if args.skill is not None and args.level.skill is None:
         parser.error(f"{args.level.key} has no --skill setting")
+    make_env = args.level.make_env
+    if args.hd:
+        from envs.hd_view import make_hd_env
+
+        make_env = partial(make_hd_env, args.level)
     run_watch(
-        args.level.make_env,
+        make_env,
         args.level.model_path,
         env_kwargs=args.level.skill_kwargs(args.skill),
         n_stack=args.level.n_stack,

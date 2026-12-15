@@ -110,6 +110,12 @@ the newest checkpoint again, so you can leave it running next to training and wa
 the agent improve. Add `--episodes 3` to stop after 3 episodes. Without it, it runs
 until you press Ctrl+C.
 
+Add `--hd` for a large, smooth picture (every level except `basic_audio`). The agent still
+plays exactly as it would without it:
+```powershell
+python watch.py health_gathering --hd
+```
+
 To play every level that has a trained model, one after another, and print a final
 score table:
 ```powershell

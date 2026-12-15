@@ -118,7 +118,9 @@ def make_raw_vizdoom_env(
     # default _vizdoom.ini (which manifests as "viz_instance_id is write
     # protected" when multiple instances start at once).
     CONFIG_DIR.mkdir(exist_ok=True)
-    doom_config_path = str(CONFIG_DIR / f"vizdoom_{os.getpid()}.ini")
+    extra_game_kwargs.setdefault(
+        "doom_config_path", str(CONFIG_DIR / f"vizdoom_{os.getpid()}.ini")
+    )
 
     # One engine at a time, machine-wide: see envs/launch.py.
     with engine_lock():
@@ -126,7 +128,6 @@ def make_raw_vizdoom_env(
             env_id,
             render_mode=render_mode,
             frame_skip=frame_skip,
-            doom_config_path=doom_config_path,
             # Native render resolution: default is usually higher than 84x84, but
             # we resize down to 84x84 anyway, so render at the smallest ViZDoom
             # supports (still comfortably >84px) to cut the software rasterizer's
