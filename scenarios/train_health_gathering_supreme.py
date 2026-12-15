@@ -5,8 +5,8 @@ plain health_gathering model if this scenario has no checkpoint yet — same
 action space, same objective, transferable visual features — following the
 same warm-start pattern deadly_corridor used from its unshaped baseline
 (weights carry over, timestep/TensorBoard counters reset). Train
-health_gathering first for that transfer to kick in; otherwise this starts
-from a fresh CnnPolicy.
+health_gathering first: without that model this exits with an error, unless
+--no-warm-start asks for a fresh CnnPolicy.
 """
 
 import _bootstrap  # noqa: F401  -- prepends the repo root to sys.path

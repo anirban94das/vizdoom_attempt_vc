@@ -1,0 +1,244 @@
+"""Run from the repo root: python -m unittest discover -s tests -t .
+
+Everything here runs on the CPU without training workers; only
+TimeoutInRealEngineTest starts a (single, short-lived) ViZDoom engine.
+"""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+import gymnasium as gym
+import numpy as np
+from stable_baselines3 import PPO
+from stable_baselines3.common.callbacks import BaseCallback
+from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
+
+import training_utils
+from envs.common import TimeoutAsTruncation, make_vizdoom_env
+from train_common import (
+    INITIAL_LEARNING_RATE,
+    build_parser,
+    choose_start,
+    linear_schedule,
+    restart_lr_schedule,
+)
+from training_utils import BestModelKeeper, OverwriteCheckpointCallback, atomic_save
+
+
+class TempDirTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+
+
+class RecordLearningRate(BaseCallback):
+    """The optimizer's actual learning rate after each update."""
+
+    def __init__(self):
+        super().__init__()
+        self.rates = []
+
+    def _on_step(self):
+        return True
+
+    def _on_rollout_start(self):
+        self.rates.append(self.model.policy.optimizer.param_groups[0]["lr"])
+
+    def _on_training_end(self):
+        self._on_rollout_start()
+
+
+class LearningRateTest(TempDirTest):
+    def test_schedule_never_goes_negative(self):
+        self.assertEqual(linear_schedule(1.0)(-0.01), 0.0)
+
+    def test_resumed_run_anneals_like_a_fresh_one(self):
+        kwargs = dict(n_steps=32, batch_size=32, n_epochs=1, device="cpu")
+        rate = linear_schedule(INITIAL_LEARNING_RATE)
+        fresh = RecordLearningRate()
+        model = PPO("MlpPolicy", "CartPole-v1", learning_rate=rate, **kwargs)
+        model.learn(320, callback=fresh)
+        model.num_timesteps = 1_622_112  # as deadly_corridor was when resumed
+        model.save(self.dir / "m.zip")
+
+        model = PPO.load(
+            self.dir / "m.zip", env=gym.make("CartPole-v1"), learning_rate=rate, device="cpu"
+        )
+        restart_lr_schedule(model, 320)
+        resumed = RecordLearningRate()
+        model.learn(320, callback=resumed, reset_num_timesteps=False)
+
+        # [0] predates the run's first update.
+        np.testing.assert_allclose(resumed.rates[1:], fresh.rates[1:], rtol=1e-6, atol=1e-12)
+        self.assertGreater(resumed.rates[1], 0.8 * INITIAL_LEARNING_RATE)
+
+
+class FakeEnv(gym.Env):
+    """Ends on its second step with whatever flags it was given."""
+
+    observation_space = gym.spaces.Box(0, 255, (2,), np.uint8)
+    action_space = gym.spaces.Discrete(2)
+
+    def __init__(self, terminated, truncated, dead):
+        self.final = (terminated, truncated)
+        self.game = SimpleNamespace(is_player_dead=lambda: dead)
+
+    def reset(self, *, seed=None, options=None):
+        self.t = 0
+        return np.full(2, 10, np.uint8), {}
+
+    def step(self, action):
+        self.t += 1
+        if self.t == 1:
+            return np.full(2, 11, np.uint8), 1.0, False, False, {}
+        return np.zeros(2, np.uint8), 1.0, *self.final, {}
+
+
+class TimeoutAsTruncationTest(unittest.TestCase):
+    def final_step(self, **flags):
+        env = TimeoutAsTruncation(FakeEnv(**flags))
+        env.reset()
+        env.step(0)
+        obs, _, terminated, truncated, _ = env.step(0)
+        return int(obs[0]), terminated, truncated
+
+    def test_timeout_is_truncation_with_last_real_frame(self):
+        result = self.final_step(terminated=True, truncated=True, dead=False)
+        self.assertEqual(result, (11, False, True))
+
+    def test_death_is_termination(self):
+        result = self.final_step(terminated=True, truncated=False, dead=True)
+        self.assertEqual(result, (0, True, False))
+
+    def test_death_on_the_last_tic_is_termination(self):
+        result = self.final_step(terminated=True, truncated=True, dead=True)
+        self.assertEqual(result, (0, True, True))
+
+
+class TimeoutInRealEngineTest(unittest.TestCase):
+    def test_sb3_sees_a_timeout_as_truncation(self):
+        env = VecFrameStack(
+            DummyVecEnv([lambda: make_vizdoom_env("VizdoomHealthGathering-v1", episode_timeout=60)]),
+            n_stack=4,
+        )
+        self.addCleanup(env.close)
+        previous = env.reset()
+        for _ in range(60):
+            obs, _, dones, infos = env.step(np.array([0]))
+            if dones[0]:
+                break
+            previous = obs.copy()
+        self.assertTrue(dones[0])
+        self.assertTrue(infos[0]["TimeLimit.truncated"])
+        self.assertIn("episode_stats", infos[0])
+        newest = infos[0]["terminal_observation"][..., -1]
+        self.assertGreater(newest.max(), 0)
+        np.testing.assert_array_equal(newest, previous[0, ..., -1])
+
+
+class ChooseStartTest(TempDirTest):
+    def setUp(self):
+        super().setUp()
+        self.model, self.warm = self.dir / "model.zip", self.dir / "warm.zip"
+
+    def test_existing_checkpoint_wins(self):
+        self.model.touch()
+        self.assertEqual(choose_start(self.model, self.warm), ("resume", self.model))
+
+    def test_warm_start_when_present(self):
+        self.warm.touch()
+        self.assertEqual(choose_start(self.model, self.warm), ("warm_start", self.warm))
+
+    def test_missing_warm_start_is_an_error(self):
+        with self.assertRaisesRegex(FileNotFoundError, "--no-warm-start"):
+            choose_start(self.model, self.warm)
+
+    def test_fresh_when_asked_for_or_no_warm_start_configured(self):
+        self.assertEqual(choose_start(self.model, self.warm, allow_fresh=True), ("fresh", None))
+        self.assertEqual(choose_start(self.model, None), ("fresh", None))
+
+    def test_flag_is_off_by_default(self):
+        self.assertFalse(build_parser({}).parse_args([]).no_warm_start)
+        self.assertTrue(build_parser({}).parse_args(["--no-warm-start"]).no_warm_start)
+
+
+class FakeModel:
+    def __init__(self, content, crash=False):
+        self.content, self.crash = content, crash
+
+    def save(self, path):
+        if self.crash:
+            Path(path).write_text("partial")
+            raise KeyboardInterrupt
+        Path(path).write_text(self.content)
+
+
+class AtomicSaveTest(TempDirTest):
+    def setUp(self):
+        super().setUp()
+        self.path = self.dir / "latest" / "m.zip"
+        atomic_save(FakeModel("old"), self.path)
+
+    def test_overwrites_and_leaves_no_temporary_file(self):
+        atomic_save(FakeModel("new"), self.path)
+        self.assertEqual(self.path.read_text(), "new")
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_interrupted_save_keeps_the_old_model(self):
+        with self.assertRaises(KeyboardInterrupt):
+            atomic_save(FakeModel("new", crash=True), self.path)
+        self.assertEqual(self.path.read_text(), "old")
+
+    def test_retries_while_the_file_is_in_use(self):
+        real_replace, calls = training_utils.os.replace, []
+
+        def busy_once(src, dst):
+            calls.append(dst)
+            if len(calls) == 1:
+                raise PermissionError("in use")
+            real_replace(src, dst)
+
+        with mock.patch.object(training_utils.os, "replace", busy_once):
+            atomic_save(FakeModel("new"), self.path, retry_delay=0)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(self.path.read_text(), "new")
+
+    def test_checkpoint_callback_survives_a_locked_file(self):
+        callback = OverwriteCheckpointCallback(save_freq=1, save_path=self.path)
+        callback.model, callback.n_calls = FakeModel("new"), 1
+        with mock.patch.object(training_utils, "atomic_save", side_effect=PermissionError):
+            self.assertTrue(callback._on_step())
+        self.assertEqual(self.path.read_text(), "old")
+
+
+class BestModelKeeperTest(TempDirTest):
+    def setUp(self):
+        super().setUp()
+        self.path = self.dir / "best" / "m.zip"
+
+    def test_only_improvements_replace_the_best_even_across_runs(self):
+        self.assertTrue(BestModelKeeper(self.path).update(FakeModel("a"), -5.0, 100))
+        next_run = BestModelKeeper(self.path)
+        self.assertFalse(next_run.update(FakeModel("collapsed"), -300.0, 200))
+        self.assertEqual(self.path.read_text(), "a")
+        self.assertTrue(next_run.update(FakeModel("b"), 10.0, 300))
+        self.assertEqual(self.path.read_text(), "b")
+        self.assertEqual(json.loads(self.path.with_suffix(".json").read_text())["score"], 10.0)
+
+    def test_changed_difficulty_archives_the_old_best(self):
+        BestModelKeeper(self.path, {"doom_skill": 1}).update(FakeModel("easy"), 900.0, 100)
+        self.assertTrue(
+            BestModelKeeper(self.path, {"doom_skill": 5}).update(FakeModel("hard"), 50.0, 100)
+        )
+        self.assertEqual(self.path.read_text(), "hard")
+        archived = [p for p in self.path.parent.glob("m_*.zip")]
+        self.assertEqual([p.read_text() for p in archived], ["easy"])
+
+
+if __name__ == "__main__":
+    unittest.main()

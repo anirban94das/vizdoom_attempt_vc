@@ -34,6 +34,38 @@ class ScreenOnlyObservation(gym.ObservationWrapper):
         return obs["screen"]
 
 
+class TimeoutAsTruncation(gym.Wrapper):
+    """Reports running out of time as truncation only, not as termination.
+
+    On an episode timeout ViZDoom's gymnasium wrapper returns terminated=True
+    *and* truncated=True. stable-baselines3 only bootstraps the value of the
+    final state when `truncated and not terminated`, so every timeout was
+    learned from as if the agent had died there - backwards for scenarios
+    where reaching the timeout is success (health_gathering).
+
+    The wrapper also returns an all-zero observation on the final step. SB3
+    feeds that observation to the value network when bootstrapping, so on a
+    timeout the last real observation is returned instead of a black frame.
+    Dying on the very tic the timer runs out still counts as termination."""
+
+    def __init__(self, env: gym.Env):
+        super().__init__(env)
+        self._last_obs = None
+
+    def reset(self, **kwargs):
+        obs, info = self.env.reset(**kwargs)
+        self._last_obs = obs
+        return obs, info
+
+    def step(self, action):
+        obs, reward, terminated, truncated, info = self.env.step(action)
+        if truncated and not self.unwrapped.game.is_player_dead():
+            terminated = False
+            obs = self._last_obs
+        self._last_obs = obs
+        return obs, reward, terminated, truncated, info
+
+
 KILL_CREDIT_WINDOW = 8  # agent steps (= 32 tics ~ 0.9 s at frame_skip 4)
 
 
@@ -378,7 +410,7 @@ def make_raw_vizdoom_env(
     # engine boots out instead of hitting them all simultaneously.
     time.sleep(random.uniform(0, 2.0))
 
-    return gym.make(
+    env = gym.make(
         env_id,
         render_mode=render_mode,
         frame_skip=frame_skip,
@@ -396,6 +428,7 @@ def make_raw_vizdoom_env(
         screen_format=vzd.ScreenFormat.RGB24,
         **extra_game_kwargs,
     )
+    return TimeoutAsTruncation(env)
 
 
 def apply_stats_and_reward_shaping(

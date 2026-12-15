@@ -9,11 +9,13 @@ and calls run_training(). Behavior is intentionally identical to the
 pre-refactor scripts:
 
 - auto-resume from model_path if it exists (reset_num_timesteps=False),
-- else a one-time warm start from warm_start_path if given and present
+- else a one-time warm start from warm_start_path if given (an error if that
+  file is missing, unless --no-warm-start asks for a fresh policy)
   (weights carry over, timestep/TensorBoard counters reset since the reward
   scale changed — expect a jump/dip in the reward curve at the handoff),
 - else a fresh policy,
 - OverwriteCheckpointCallback saving to one fixed file every ~10k timesteps,
+- the best unshaped-eval model kept separately under models/best/,
 - EpisodeRecapCallback appending one JSON line per run to
   logs/training_history.jsonl.
 
@@ -49,7 +51,13 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecFrameStack
 
-from training_utils import EpisodeRecapCallback, OverwriteCheckpointCallback, UnshapedEvalCallback
+from training_utils import (
+    BestModelKeeper,
+    EpisodeRecapCallback,
+    OverwriteCheckpointCallback,
+    UnshapedEvalCallback,
+    atomic_save,
+)
 
 # Same physical-core reasoning as always: 8 physical cores on this machine,
 # N_ENVS=14 hit a startup race (one worker half-initialized), 12 is the
@@ -57,14 +65,58 @@ from training_utils import EpisodeRecapCallback, OverwriteCheckpointCallback, Un
 N_ENVS = 12
 
 
-def linear_schedule(initial_value: float) -> Callable[[float], float]:
-    """Linearly anneals from initial_value at the start of training to 0.0 at
+def linear_schedule(
+    initial_value: float, progress_at_start: float = 1.0
+) -> Callable[[float], float]:
+    """Linearly anneals from initial_value at the start of a run to 0.0 at
     the end. SB3 accepts a callable for `learning_rate` and calls it with
     progress_remaining going from 1.0 (start) to 0.0 (end) - the Atari-recipe
-    learning-rate schedule below uses this instead of a constant rate."""
+    learning-rate schedule below uses this instead of a constant rate.
+
+    progress_at_start is the progress_remaining SB3 will report at the run's
+    first step: 1.0 for a fresh run, less for a resumed one (see
+    restart_lr_schedule). Clamped at 0 because the last rollout overshoots
+    total_timesteps, which would otherwise give a negative learning rate."""
     def schedule(progress_remaining: float) -> float:
-        return progress_remaining * initial_value
+        return max(0.0, min(1.0, progress_remaining / progress_at_start)) * initial_value
     return schedule
+
+
+def restart_lr_schedule(model: PPO, total_timesteps: int) -> None:
+    """Makes a resumed model anneal over the coming run, not its lifetime.
+
+    With reset_num_timesteps=False, SB3 measures progress as lifetime steps /
+    (lifetime + new steps), so a model resumed at 1.6M for 300k more started
+    at 16% of the intended rate, and lower again on every later resume. Call
+    after PPO.load and before learn(total_timesteps, reset_num_timesteps=False)."""
+    progress_at_start = total_timesteps / (model.num_timesteps + total_timesteps)
+    model.learning_rate = linear_schedule(INITIAL_LEARNING_RATE, progress_at_start)
+    model._setup_lr_schedule()
+
+
+def choose_start(
+    model_path: Path, warm_start_path: str | Path | None, allow_fresh: bool = False
+) -> tuple[str, Path | None]:
+    """Where a run's weights come from: ("resume" | "warm_start" | "fresh", path).
+
+    A configured but missing warm-start file is an error rather than a silent
+    fresh start: that is how a deadly_corridor "retrain from the baseline"
+    actually trained from random weights after the baseline file was lost."""
+    if model_path.exists():
+        return "resume", model_path
+    if warm_start_path is None or allow_fresh:
+        return "fresh", None
+    warm_start_path = Path(warm_start_path)
+    if not warm_start_path.exists():
+        raise FileNotFoundError(
+            f"Warm-start model {warm_start_path} not found, and there is no {model_path} "
+            "to resume. Restore or train that model first, or pass --no-warm-start to "
+            "train from scratch."
+        )
+    return "warm_start", warm_start_path
+
+
+INITIAL_LEARNING_RATE = 2.5e-4
 
 
 # Atari-style PPO hyperparameters (see the module docstring for why "Atari"
@@ -82,7 +134,7 @@ PPO_HYPERPARAMS: dict[str, object] = dict(
     batch_size=256,
     n_epochs=4,
     clip_range=0.1,
-    learning_rate=linear_schedule(2.5e-4),
+    learning_rate=linear_schedule(INITIAL_LEARNING_RATE),
 )
 
 # The nine reward-shaping knobs every scenario exposes, as
@@ -123,6 +175,11 @@ def build_parser(
              "Runs track each other closely but not bit-for-bit (GPU + parallel envs), and "
              "a resumed run starts a new random stream rather than continuing the old one.",
     )
+    parser.add_argument(
+        "--no-warm-start", action="store_true",
+        help="Train from scratch when there is no checkpoint, instead of from the scenario's "
+             "warm-start model (no effect on scenarios without one, or when resuming).",
+    )
     return parser
 
 
@@ -155,6 +212,7 @@ def run_training(
     n_eval_episodes: int = 5,
     seed: int | None = None,
     history_path: str | Path = "logs/training_history.jsonl",
+    save_best: bool = True,
 ) -> None:
     """The whole training run: build the vec env, resume/warm-start/create the
     model, learn for total_timesteps ADDITIONAL steps, save. `scenario` names
@@ -168,11 +226,17 @@ def run_training(
     args.seed from build_parser's --seed; otherwise None (random). It's
     printed and recorded on every history line. history_path exists mainly
     for ablation.py, which needs a history file separate from real training's.
+    save_best: keep the best unshaped-eval model in a best/ directory next to
+    model_path's own (models/latest/x.zip -> models/best/x.zip).
     """
     if seed is None:
         seed = getattr(args, "seed", None)
     model_path = Path(model_path)
     history_path = Path(history_path)
+    # Decided before any worker starts, so a missing file fails immediately.
+    start, start_path = choose_start(
+        model_path, warm_start_path, allow_fresh=getattr(args, "no_warm_start", False)
+    )
     print(f"Reward shaping: {env_kwargs}")
     print(f"PPO stability guards: ent_coef={args.ent_coef}, target_kl={args.target_kl}")
     print(f"Seed: {seed if seed is not None else 'random (pass --seed N to repeat a run)'}")
@@ -205,6 +269,13 @@ def run_training(
         history_path=history_path,
         seed=seed,
     )
+    best_model = None
+    if save_best:
+        knob_names = {key for key, _flag in REWARD_KNOB_FLAGS}
+        best_model = BestModelKeeper(
+            model_path.parent.parent / "best" / model_path.name,
+            config={k: v for k, v in env_kwargs.items() if k not in knob_names},
+        )
     eval_callback = UnshapedEvalCallback(
         scenario=scenario,
         make_env_fn=make_env_fn,
@@ -214,13 +285,14 @@ def run_training(
         n_eval_episodes=n_eval_episodes,
         n_stack=n_stack,
         seed=seed,
+        best_model=best_model,
         verbose=1,
     )
 
     ppo_overrides = dict(
         ent_coef=args.ent_coef, target_kl=args.target_kl, seed=seed, **PPO_HYPERPARAMS
     )
-    if model_path.exists():
+    if start == "resume":
         print(f"Resuming from: {model_path}")
         model = PPO.load(
             model_path,
@@ -229,14 +301,15 @@ def run_training(
             tensorboard_log="logs/tensorboard",
             **ppo_overrides,
         )
+        restart_lr_schedule(model, total_timesteps)
         reset_num_timesteps = False
-    elif warm_start_path is not None and Path(warm_start_path).exists():
+    elif start == "warm_start":
         # Weights carry over (visual features/aiming/movement), but the
         # reward function underneath differs, so timesteps/TensorBoard
         # logging start fresh.
-        print(f"Warm-starting from: {warm_start_path}")
+        print(f"Warm-starting from: {start_path}")
         model = PPO.load(
-            warm_start_path,
+            start_path,
             env=vec_env,
             device="cuda",
             tensorboard_log="logs/tensorboard",
@@ -244,6 +317,7 @@ def run_training(
         )
         reset_num_timesteps = True
     else:
+        print("Starting from a fresh policy")
         model = PPO(
             policy,
             vec_env,
@@ -265,7 +339,7 @@ def run_training(
             callback=[checkpoint_callback, recap_callback, eval_callback],
             reset_num_timesteps=reset_num_timesteps,
         )
-        model.save(model_path)
+        atomic_save(model, model_path)
     finally:
         vec_env.close()
 

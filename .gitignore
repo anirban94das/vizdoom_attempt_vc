@@ -1,6 +1,7 @@
 /logs/tensorboard
 /models/checkpoints
 /models/latest
+/models/best
 /models/*.zip
 /models/ablation
 /configs

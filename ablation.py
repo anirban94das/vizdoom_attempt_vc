@@ -151,6 +151,7 @@ def run_ablation(
             n_eval_episodes=min(3, eval_episodes),
             seed=seed,
             history_path=history_path,
+            save_best=False,
         )
 
         model = PPO.load(model_path, device="cuda")
