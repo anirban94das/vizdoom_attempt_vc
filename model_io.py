@@ -19,7 +19,9 @@ updating: training resumes from the imported weights on the next run.
 """
 
 import json
+import os
 import shutil
+import time
 import zipfile
 from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
@@ -39,6 +41,24 @@ class ScenarioMismatchError(Exception):
 
 def resolve_model_path(scenario: str) -> Path:
     return PROJECT_ROOT / get_level(scenario).model_path
+
+
+def replace_file(
+    tmp_path: Path, path: Path, attempts: int = 20, retry_delay: float = 0.25
+) -> None:
+    """Renames tmp_path over path, so path only ever holds a complete file.
+
+    Windows refuses while another process (a watch script) has path open, hence
+    the retries. If they run out, PermissionError is raised and both files are
+    left intact."""
+    for attempt in range(attempts):
+        try:
+            os.replace(tmp_path, path)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(retry_delay)
 
 
 def _package_versions() -> dict[str, str]:
@@ -123,5 +143,9 @@ def import_model(src: str | Path, scenario: str, force: bool = False) -> tuple[P
         shutil.copy2(target, backup)
 
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src, target)
+    # Copied next to the target first: an import that stops halfway must not
+    # leave a broken model behind.
+    tmp_path = target.with_name(f"{target.stem}.import.zip")
+    shutil.copy2(src, tmp_path)
+    replace_file(tmp_path, target)
     return target, backup

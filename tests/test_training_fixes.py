@@ -198,7 +198,7 @@ class AtomicSaveTest(TempDirTest):
         self.assertEqual(self.path.read_text(), "old")
 
     def test_retries_while_the_file_is_in_use(self):
-        real_replace, calls = training_utils.os.replace, []
+        real_replace, calls = os.replace, []
 
         def busy_once(src, dst):
             calls.append(dst)
@@ -206,7 +206,7 @@ class AtomicSaveTest(TempDirTest):
                 raise PermissionError("in use")
             real_replace(src, dst)
 
-        with mock.patch.object(training_utils.os, "replace", busy_once):
+        with mock.patch.object(os, "replace", busy_once):
             atomic_save(FakeModel("new"), self.path, retry_delay=0)
         self.assertEqual(len(calls), 2)
         self.assertEqual(self.path.read_text(), "new")

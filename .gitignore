@@ -2,6 +2,9 @@
 /models/checkpoints
 /models/latest
 /models/best
+/models/backups
+/exports
+/logs/bench_worker_*.txt
 /models/*.zip
 /models/ablation
 /configs

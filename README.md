@@ -205,6 +205,16 @@ python watch_all.py --levels basic,defend_the_line
 python watch_all.py --list                        # which levels have a model
 ```
 
+See how good each saved model is, next to doing nothing, holding one button and pressing random ones. A model that doesn't clearly beat those hasn't learned the level:
+
+```powershell
+python results.py                                  # show the table (instant)
+python results.py --measure defend_the_line,basic  # play 100 episodes per player and update it
+python results.py --measure all                    # every level except the full DOOM maps
+```
+
+Measuring starts the game, so don't do it while training. Scores are kept in `logs/scores.json`, and the table says so when a model has changed since it was measured.
+
 Export / import a trained model (what the UI buttons run):
 
 ```powershell
@@ -294,6 +304,9 @@ ablation.py                       Reward-shaping ablation harness: runs one
                                    unshaped eval score (models/ablation/,
                                    logs/ablation_history.jsonl - sandboxed
                                    away from real training state)
+results.py                        Table of each model's score next to simple
+                                   players (nothing, one button, random);
+                                   --measure plays the game to update it
 visualize_cnn_vision.py           "What the CNN sees" images (occlusion,
                                    saliency, deconvnet) for a trained model
 visualize_cnn_diagnostics.py      The Zeiler & Fergus techniques used by the
@@ -312,9 +325,11 @@ models/latest/                    The single actively-trained model per
 models/best/                      Best unshaped-eval model per scenario + its score
                                    (.json); created by the first evaluation
 models/backups/                   Timestamped copies of models replaced by an
-                                   import, plus a few manual copies
+                                   import, plus a few manual copies (gitignored)
 exports/                          Default destination for export_model.py
+                                   (gitignored)
 logs/tensorboard/                 TensorBoard logs (all scenarios side by side)
+logs/scores.json                  Measured scores shown by results.py
 logs/training_history.jsonl       One JSON line per completed run (recap) and per
                                    unshaped evaluation
 configs/                          Auto-generated per-process ZDoom ini files
@@ -384,7 +399,7 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 6 | **Game-variable HUD vector alongside pixels** — **built, not yet shown to help**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage). Next: compare it with the screen-only version of the same level | Stops the CNN having to learn to read on-screen numbers |
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Behavior-cloning warm start from human play** (ViZDoom `SPECTATOR` mode → supervised pretrain → PPO) | Skips the random-wandering phase; bridges supervised learning and RL |
-| 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), leaderboard from `training_history.jsonl` | Keeps many experiments comparable |
+| 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), ~~results table~~ (**done**: `results.py`) | Keeps many experiments comparable |
 | 10 | ~~**Fix multi-worker stalls**~~ — done with a 1 ms Windows timer; next, re-pick `N_ENVS` from a fresh benchmark | About 2.8x faster training on `basic` |
 | 11 | ~~**Fix the multi-worker startup freeze**~~ — **done**: engines launch one at a time, with a timeout and automatic restart | A multi-worker run could hang before its first step |
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
