@@ -71,6 +71,7 @@ class Level:
     run_name: str = ""  # model file and TensorBoard name; default ppo_<key>
     skill: int | None = None  # Doom difficulty 1-5; None keeps the scenario's own
     ent_coef: float = 0.0  # PPO's reward for keeping its choices varied
+    normalize_reward: bool = False  # scale rewards to a steady size, see reward_norm.py
     warm_start: str | None = None  # model to start from when this level has none
     sound: bool = False  # screen + sound input, which needs a different policy
     extra_inputs: bool = False  # see envs/extra_inputs.py and with_extra_inputs below
@@ -265,22 +266,27 @@ ALL_LEVELS = [
             "ends only on death."
         ),
     ),
-    # Built-in reward: +1 per tic alive, -100 for dying. The bonus pays per health
-    # point gained and charges per point lost, so medkits matter immediately.
-    # Alternative to try, paying only for medkits: --game-reward-scale 0
-    # --health-change-bonus 0 --health-pickup-bonus 1
+    # Pays only for medkits. The built-in reward (+1 per tic alive, -100 for dying)
+    # also pays an agent that does nothing, and with it training usually ended in
+    # one that stands still. Unshaped scores (20 episodes, 300k steps, 2026-12-15):
+    # 2009, 2100 and 2100 (the maximum) on seeds 0-2 with these settings; 284,
+    # 2100 and 2100 with the built-in reward and health_change_bonus instead but
+    # the same ent_coef and normalize_reward. Standing still 284, random 388.
     Level(
         name="Health Gathering",
         key="health_gathering",
         env_id="VizdoomHealthGathering-v1",
         timesteps=300_000,
         rewards={
-            "health_change_bonus": 1.0,
+            "game_reward_scale": 0.0,
+            "health_pickup_bonus": 1.0,
         },
+        ent_coef=0.01,
+        normalize_reward=True,
         description=(
             "Pure survival: the floor is acid and drains health continuously, medkits spawn "
-            "around one open room. TURN/MOVE_FORWARD only, no combat. health_change_bonus rewards"
-            " medkit pickups explicitly."
+            "around one open room. TURN/MOVE_FORWARD only, no combat. Training pays only for "
+            "medkits (+1 each), because pay for staying alive taught the agent to stand still."
         ),
     ),
     # Same task and buttons as health_gathering on a harder map, so train that one

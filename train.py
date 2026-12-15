@@ -45,13 +45,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
              "warm-start model (no effect on levels without one, or when resuming).",
     )
     parser.add_argument(
-        "--normalize-reward", action="store_true",
-        help="Scale rewards to a steady size for PPO (reported scores stay raw). Only applies "
+        "--normalize-reward", action=argparse.BooleanOptionalAction,
+        help="Scale rewards to a steady size for PPO (reported scores stay raw). The default is "
+             "the level's; --no-normalize-reward turns it off. Only applies "
              "when starting a model; a resumed one keeps whatever it was trained with.",
     )
     # Parsed twice: the level has to be known before its defaults can apply.
     level = parser.parse_args(argv).level
-    parser.set_defaults(**level.all_rewards, skill=level.skill, ent_coef=level.ent_coef)
+    parser.set_defaults(
+        **level.all_rewards, skill=level.skill, ent_coef=level.ent_coef,
+        normalize_reward=level.normalize_reward,
+    )
     args = parser.parse_args(argv)
     if args.skill is not None and level.skill is None:
         parser.error(f"{level.key} has no --skill setting")

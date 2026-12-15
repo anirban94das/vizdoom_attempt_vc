@@ -100,7 +100,7 @@ class RewardNormTest(unittest.TestCase):
         env, _record = self.train(normalize=True, resume=True)
         self.assertNotIsInstance(env, VecNormalize)
 
-    def test_flag_is_off_by_default(self):
+    def test_flag_is_off_for_most_levels(self):
         self.assertFalse(parse_args(["basic"]).normalize_reward)
         self.assertTrue(parse_args(["basic", "--normalize-reward"]).normalize_reward)
 
