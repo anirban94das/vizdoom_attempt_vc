@@ -24,7 +24,7 @@ Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `t
 
 ### Reward shaping
 
-Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_corridor: distance + death penalty; full game levels: literally just reaching the exit). Nine opt-in settings (`envs/reward_shaping.py`) add denser signal on top of any scenario's built-in reward; each scenario's env module (`levels.py`) turns on the ones that match its objective:
+Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_corridor: distance + death penalty; full game levels: literally just reaching the exit). Opt-in settings (`envs/reward_shaping.py`) add denser signal on top of any scenario's built-in reward; each scenario's env module (`levels.py`) turns on the ones that match its objective:
 
 | Bonus | What it rewards | Example defaults |
 |---|---|---|
@@ -36,9 +36,11 @@ Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_c
 | `damage_taken_penalty` | Each `DAMAGE_TAKEN` point (subtracted) | 0.5 (`take_cover`) |
 | `health_change_bonus` | Net `HEALTH` delta per step (medkits +, damage -) | 1.0 (`health_gathering*`, full levels) |
 | `armor_change_bonus` | Net `ARMOR` delta per step | 0.5 (full levels) |
+| `health_pickup_bonus` | Each time health goes up (a medkit), whatever the amount; never negative | off by default everywhere |
+| `game_reward_scale` | (knob, not a bonus) multiplies the game's own reward; 0 leaves only the bonuses | 1 |
 | `exploration_cell_size` | (knob, not a bonus) size of an exploration grid cell in map units | 32 ≈ one Doom grid tile |
 
-Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every level accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), `--normalize-reward` (experimental, off by default: scales rewards to a steady size for PPO while reported scores stay raw; a resumed model keeps whatever it was trained with), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
+Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every level accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`, `--health-pickup-bonus`, `--game-reward-scale`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), `--normalize-reward` (experimental, off by default: scales rewards to a steady size for PPO while reported scores stay raw; a resumed model keeps whatever it was trained with), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
 
 ### Policy architecture
 
@@ -351,7 +353,7 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | # | Idea | Why |
 |---|---|---|
 | 1 | ~~**Unshaped eval callback**~~ — **done**, see `training_utils.UnshapedEvalCallback` above | `ep_rew_mean` measures shaped reward, so changing a knob moves it even when behavior doesn't; this gives a stable yardstick |
-| 2 | ~~**Shaping ablation harness**~~ — **done**, see `ablation.py` above | Replaces hand-tuning nine knobs by trial and error |
+| 2 | ~~**Shaping ablation harness**~~ — **done**, see `ablation.py` above | Replaces hand-tuning the knobs by trial and error |
 | 3 | ~~**Atari-style PPO hyperparameters**~~ — **done**, see `train_common.PPO_HYPERPARAMS` | SB3 defaults are tuned for low-dim MuJoCo tasks; with 12 envs they meant ~24.6k steps per update; now ~1.5k |
 | 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels | Four stacked frames can't remember which corridor was already visited |
 | 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |

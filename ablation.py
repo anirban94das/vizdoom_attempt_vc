@@ -23,14 +23,14 @@ wide default - a PPO policy-collapse guard, see train_common.py's module
 docstring); --ent-coef defaults to 0.0 here, even for deadly_corridor, whose
 real training uses 0.01.
 
-Without --knobs, compares two configurations: "no_shaping" (every one of the
-nine reward knobs at 0.0) against "scenario_defaults" (that scenario's
+Without --knobs, compares two configurations: "no_shaping" (every
+bonus off) against "scenario_defaults" (that scenario's
 rewards in levels.py) - the most basic and most useful ablation
 question ("is shaping actually helping on this scenario at all?").
 
 --knobs points to a JSON file of {name: {knob: value, ...}}, e.g.:
     {"baseline": {}, "high_kill": {"kill_reward_bonus": 50.0}}
-Any of the nine knobs left unspecified in a set defaults to 0.0 (not to the
+Any knob left unspecified in a set is off (not at the
 scenario's own defaults) - knob sets are absolute reward configurations, not
 deltas on top of anything.
 

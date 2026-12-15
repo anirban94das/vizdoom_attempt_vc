@@ -136,14 +136,14 @@ PPO_HYPERPARAMS: dict[str, object] = dict(
     learning_rate=linear_schedule(INITIAL_LEARNING_RATE),
 )
 
-# All nine reward knobs forced to 0.0, except exploration_cell_size (a
-# bucket-size scale, not a bonus - zeroing it would divide-by-zero in
-# envs.reward_shaping.current_cell). Overlaying this on any scenario's env_kwargs
-# yields the scenario's built-in, unshaped reward - used by
+# Every bonus off and the game's own reward kept whole: overlaying this on any
+# scenario's env_kwargs yields its built-in, unshaped reward - used by
 # UnshapedEvalCallback below and reused as-is by ablation.py.
+# exploration_cell_size is left out because it's a grid size, not a bonus (0
+# would divide by zero in envs.reward_shaping.current_cell).
 ZERO_SHAPING_KWARGS: dict[str, float] = {
     key: 0.0 for key, _flag, _label in REWARD_KNOBS if key != "exploration_cell_size"
-}
+} | {"game_reward_scale": 1.0}
 
 
 def start_games(

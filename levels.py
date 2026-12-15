@@ -26,6 +26,8 @@ REWARD_KNOBS = [
     ("damage_taken_penalty", "--damage-taken-penalty", "Damage taken penalty"),
     ("health_change_bonus", "--health-change-bonus", "Health change bonus"),
     ("armor_change_bonus", "--armor-change-bonus", "Armor change bonus"),
+    ("health_pickup_bonus", "--health-pickup-bonus", "Health pickup bonus"),
+    ("game_reward_scale", "--game-reward-scale", "Game reward scale"),
 ]
 
 # Hover text for each knob, one sentence pulled from that wrapper's docstring
@@ -50,6 +52,10 @@ KNOB_DESCRIPTIONS = {
     "positive for pickups/healing, negative for damage taken.",
     "armor_change_bonus": "Reward per net ARMOR point change this step - "
     "positive for armor pickups, negative as armor absorbs damage.",
+    "health_pickup_bonus": "Reward each time health goes up (a medkit), whatever the amount. "
+    "Never negative, unlike the health change bonus.",
+    "game_reward_scale": "Multiplies the game's own reward. 1 keeps it, 0 leaves only the bonuses. "
+    "Scores marked unshaped always use the full game reward.",
 }
 
 
@@ -74,9 +80,9 @@ class Level:
 
     @property
     def all_rewards(self) -> dict[str, float]:
-        """All nine knobs: this level's bonuses, everything else off."""
+        """Every knob: this level's bonuses, everything else off."""
         off = {key: 0.0 for key, _flag, _label in REWARD_KNOBS}
-        return {**off, "exploration_cell_size": 32.0, **self.rewards}
+        return {**off, "exploration_cell_size": 32.0, "game_reward_scale": 1.0, **self.rewards}
 
     @property
     def has_model(self) -> bool:
@@ -258,6 +264,8 @@ ALL_LEVELS = [
     ),
     # Built-in reward: +1 per tic alive, -100 for dying. The bonus pays per health
     # point gained and charges per point lost, so medkits matter immediately.
+    # Alternative to try, paying only for medkits: --game-reward-scale 0
+    # --health-change-bonus 0 --health-pickup-bonus 1
     Level(
         name="Health Gathering",
         key="health_gathering",

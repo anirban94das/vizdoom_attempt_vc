@@ -9,8 +9,9 @@ is off unless a level's rewards (levels.py) or a train.py
 import gymnasium as gym
 import vizdoom as vzd
 
-# The nine reward settings and their "off" values. exploration_cell_size is a
-# grid size in map units, not a bonus, so it is never 0.
+# The reward settings and their "off" values. Two aren't bonuses, so off isn't 0:
+# exploration_cell_size is a grid size in map units, and game_reward_scale
+# multiplies the game's own reward.
 SHAPING_KNOBS: dict[str, float] = {
     "kill_reward_bonus": 0.0,
     "exploration_bonus_per_cell": 0.0,
@@ -21,6 +22,8 @@ SHAPING_KNOBS: dict[str, float] = {
     "damage_taken_penalty": 0.0,
     "health_change_bonus": 0.0,
     "armor_change_bonus": 0.0,
+    "health_pickup_bonus": 0.0,
+    "game_reward_scale": 1.0,
 }
 
 KILL_CREDIT_WINDOW = 8  # agent steps (= 32 tics ~ 0.9 s at frame_skip 4)
@@ -246,6 +249,35 @@ GAME_VARIABLE_KNOBS = [
 ]
 
 
+class HealthPickupBonus(gym.Wrapper):
+    """Pays a fixed bonus each time health goes up, such as for a medkit.
+
+    Unlike health_change_bonus it ignores losses and the size of the gain, so
+    rewards stay small and an agent that does nothing earns nothing. Idea from
+    the healthgathering branch of github.com/shakenes/vizdoomgym."""
+
+    def __init__(self, env: gym.Env, bonus: float):
+        super().__init__(env)
+        self.bonus = bonus
+        self._last_health = 0.0
+
+    def _health(self) -> float:
+        return self.unwrapped.game.get_game_variable(vzd.GameVariable.HEALTH)
+
+    def reset(self, **kwargs):
+        obs, info = self.env.reset(**kwargs)
+        self._last_health = self._health()
+        return obs, info
+
+    def step(self, action):
+        obs, reward, terminated, truncated, info = self.env.step(action)
+        health = self._health()
+        if health > self._last_health:
+            reward += self.bonus
+        self._last_health = health
+        return obs, reward, terminated, truncated, info
+
+
 def apply_stats_and_reward_shaping(env: gym.Env, **shaping: float) -> gym.Env:
     """Applies the always-on EpisodeStatsWrapper plus whichever bonuses are
     non-zero. shaping takes any of SHAPING_KNOBS; the rest stay off. Must go
@@ -259,12 +291,17 @@ def apply_stats_and_reward_shaping(env: gym.Env, **shaping: float) -> gym.Env:
     # Always on, so every scenario gets a behavior recap - kills/hits/
     # exploration/weapons - even when none of the bonuses are enabled for it.
     env = EpisodeStatsWrapper(env, exploration_cell_size=cell_size)
+    scale = knobs["game_reward_scale"]
+    if scale != 1.0:  # before the bonuses, so they aren't scaled
+        env = gym.wrappers.TransformReward(env, lambda reward: reward * scale)
     if knobs["kill_reward_bonus"]:
         env = KillRewardBonus(env, knobs["kill_reward_bonus"])
     if knobs["exploration_bonus_per_cell"]:
         env = ExplorationBonus(env, knobs["exploration_bonus_per_cell"], cell_size)
     if knobs["weapon_pickup_bonus"]:
         env = WeaponPickupBonus(env, knobs["weapon_pickup_bonus"])
+    if knobs["health_pickup_bonus"]:
+        env = HealthPickupBonus(env, knobs["health_pickup_bonus"])
     for name, variable, sign in GAME_VARIABLE_KNOBS:
         if knobs[name]:
             env = GameVariableBonus(env, variable, sign * knobs[name])
