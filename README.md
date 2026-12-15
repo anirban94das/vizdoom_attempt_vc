@@ -8,16 +8,28 @@ The agent is a CNN policy trained with **PPO** (via `stable-baselines3`) directl
 
 ## Status
 
-All 12 single-player scenarios and full-game levels are **implemented**; training progress varies per scenario:
+All 12 single-player scenarios and full-game levels are **implemented**; training progress varies per scenario. The saved models on the development machine, next to players with no skill:
+
+| Level | Model | Random | Best single button | Better than simple play? |
+|---|---|---|---|---|
+| `basic` | 87.8 | -59.8 | -84.1 (ATTACK) | **Yes** |
+| `health_gathering` | 2100 | 388 | not measured (doing nothing: 284) | **Yes** |
+| `health_gathering_supreme` | 1664 | 325 | 302 (MOVE_FORWARD) | **Yes** |
+| `defend_the_line` | 19.6 | 7.4 | 10.6 (ATTACK) | **Yes** |
+| `deadly_corridor` | 1006.8 | -41.3 | 1006.8 (MOVE_FORWARD) | No |
+| `simpler_basic` | -48.0 | -59.8 | -90.2 (ATTACK) | No |
+| `basic_audio` | -84.1 | -59.8 | -84.1 (ATTACK) | No |
+
+These are game scores without bonus rewards, over 100 episodes, except the `health_gathering` row and the simple players for `health_gathering_supreme` (20 episodes). `python results.py` prints the current table (see Usage). In more detail:
 
 - **Trained and performing well:** `basic` (single room, one monster) and `health_gathering` (survives to the time limit, the maximum score of 2100). Three 300k-step runs of `health_gathering` scored 2009, 2100 and 2100, using three changes together: paying only for medkits, reward normalization and an entropy bonus. The medkit reward hasn't been tested without the other two.
 - **Trained, with caveats:**
   - `health_gathering_supreme`: clearly learned, not solved. Starting from the `health_gathering` model, three runs of 600k steps scored 1433, 1664 and 1351 (game score, 100 episodes each; 1442, 1256 and 944 after the first 300k). The 1664 model was picked as the one to keep. For comparison, over 20 episodes: the starting model 659, random actions 325, doing nothing 284. Surviving to the time limit scores about 2100, and even the best model manages that in only 14 of 100 episodes.
   - `defend_the_line`: **now does more than hold down fire.** Three 300k-step runs with an entropy bonus and reward normalization (now this level's defaults) scored 19.43, 17.73 and 19.61 (game score, 100 episodes each) and land about twice as many hits as only pressing ATTACK. With the old settings, all three runs scored 10.58, exactly what only pressing ATTACK gets; random actions get 7.36. The 19.61 model was picked as the one to keep.
   - `deadly_corridor`: **the current model never shoots; it plays exactly like a policy that only runs forward.** An early unshaped baseline climbed `ep_rew_mean` from -88 to +151 over 950k steps. The reward-shaped follow-up farmed kill bonuses from monsters killing each other (see Known gotchas). With that fixed, a 301k-step retrain from random weights on 2026-12-11 (the baseline file is missing from this machine) still ended with 0 hits per episode. This may be what the rewards favour rather than failed training: see "Running past the enemies pays" below.
-  - `simpler_basic` trained for only 40,000 of its 100,000 steps and scores no better than random play. `rocket_basic` has never been trained.
-  - `basic_audio` (screen+sound observation) ran ~50k steps — enough to confirm OpenAL works on this machine, not enough to learn (unshaped score -208).
-- **Implemented, not yet trained:** `defend_the_center`, `my_way_home`, `predict_position`, `take_cover`, and all full DOOM / DOOM II levels.
+  - `simpler_basic` trained for only 40,000 of its 100,000 steps and scores no better than random play. `rocket_basic` has never been trained: on the development machine its model file is a copy of the `simpler_basic` one. Before training `rocket_basic`, move `models/latest/ppo_rocket_basic.zip` away, or training will continue from that copy.
+  - `basic_audio` (screen+sound observation) ran ~50k steps — enough to confirm OpenAL works on this machine, not enough to learn: it scores exactly what only pressing ATTACK does (-84.1 over 100 episodes).
+- **Implemented, no saved model yet:** `defend_the_center`, `my_way_home`, `predict_position`, `take_cover`, and all full DOOM / DOOM II levels.
 
 Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `train.py doom_<MAP>`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
 
@@ -59,7 +71,7 @@ How to read them:
 
 <img src="docs/cnn_vision/basic/occlusion.png" width="720">
 
-**defend_the_line** — enemies approach in a row and the agent fires (ATTACK, P=0.89). The decision depends on the horizontal band the enemies stand in, and on the area just above it.
+**defend_the_line (an earlier model)** — these images are from 2026-12-11, before the retraining that taught it to turn as well as fire. Enemies approach in a row and the agent fires (ATTACK, P=0.89). The decision depends on the horizontal band the enemies stand in, and on the area just above it.
 
 <img src="docs/cnn_vision/defend_the_line/occlusion.png" width="720">
 <img src="docs/cnn_vision/defend_the_line/saliency_action.png" width="480">
@@ -352,6 +364,8 @@ Fixed policies, 20 episodes each, measured 2026-12-15 (skill 3 is the default):
 | Only MOVE_FORWARD | 1 | 2282.0 | - | 0 |
 | Only MOVE_FORWARD | 5 | 156.3 | - | 0 |
 
+Measured again on 2026-12-16 over 100 episodes at skill 3: only MOVE_FORWARD and the saved model both score 1006.8, random actions -41.3.
+
 A kill is worth 20 and a hit 5, so the distance reward dwarfs them. Never shooting may therefore be a sensible answer to these rewards. The near-zero entropy in those runs is real too, so training problems aren't ruled out. Scores at different skills can't be compared with each other.
 
 ## Performance notes
@@ -361,7 +375,7 @@ A kill is worth 20 and a hit 5, so the distance reward dwarfs them. Never shooti
 - `frame_skip=4` — the policy acts once every 4 engine ticks rather than every tick, matching standard Atari/ViZDoom RL practice.
 - Native render resolution is forced down to `RES_160X120` since the pipeline resizes to 84x84 anyway — no reason to make the software rasterizer draw 4x more pixels per step across every parallel worker.
 - Frame-stacking happens at the vec-env level (`VecFrameStack` wrapping the already-parallel `SubprocVecEnv`), not per-env. Each worker ships one new `(84,84,1)` frame across its process pipe per step instead of a full `(84,84,4)` stack — a 4x cut in inter-process payload. (`basic_audio` skips stacking entirely; its audio buffer already spans the frame_skip window.)
-- Training envs render headless (`render_mode=None`) for speed; use `watch.py` (or the UI's Watch Agent button) separately to see gameplay without slowing training down — it's a single-process `DummyVecEnv`, so it can run alongside a training run.
+- Training envs render headless (`render_mode=None`) for speed; use `watch.py` (or the UI's Watch Agent button) separately to see gameplay without slowing training down — it runs in a single process, so it can run alongside a training run. Its large picture needs a second game engine; add `--no-hd` if that's too much while training.
 
 ## Known gotchas (handled unless marked unfixed; documented so they don't get "fixed" twice)
 
@@ -387,6 +401,7 @@ A kill is worth 20 and a hit 5, so the distance reward dwarfs them. Never shooti
 - **Doom's `KILLCOUNT` also counts monsters killed by other monsters (infighting).** The old kill bonus paid per `KILLCOUNT` increase, and in `deadly_corridor` the enemies shoot each other across the corridor, so the shaped agent learned to never fire (0% `ATTACK`) and still collect about one kill bonus per episode. Fixed by `KillCreditTracker` in `envs/reward_shaping.py`: a kill only counts if the agent dealt damage in the last 8 agent steps. Runs before 2026-12-10 were paid for raw kills.
 - **Resumed runs trained at a fraction of the intended learning rate (fixed 2026-12-15).** SB3 measures the schedule over a model's whole lifetime, so a long-trained model resumed at a much lower rate. It now restarts for each run. Side effect: resuming an already-good model can dip early on.
 - **Episode timeouts were treated as deaths (fixed 2026-12-15).** ViZDoom reports a timeout as both `terminated` and `truncated`, so PPO learned that running out of time was as final as dying. `TimeoutAsTruncation` in `envs/common.py` now reports truncation only.
+- **ViZDoom crashes at 1280x960 and 1600x1200.** With version 1.3.0 on this machine, `DoomGame.init()` ends the whole process at those sizes, with no Python error. Watching uses at most 1024x768 (`envs/hd_view.py`).
 - **Stopping mid-save could destroy the only checkpoint, and a collapsed policy overwrote the good one (fixed 2026-12-15).** Saves are now atomic, and `models/best/` keeps the best-scoring model separately.
 
 ## Future enhancements (1-3 and 10-12 done, 6 built but unproven, rest ideas)
@@ -409,7 +424,7 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
 | 13 | **Slim worker processes** (~535 MB each today) | Frees ~5 GB at 12 workers |
 
-1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; it learned to fire constantly (see Status). Suggested next moves: try `--ent-coef 0.01 --normalize-reward` on the levels that haven't trained yet, against their current settings. It has now helped on both `health_gathering` and `defend_the_line`. For `health_gathering_supreme`, the untested ideas are extra inputs (item 6) and a memory (item 4). Before retraining `deadly_corridor`, decide whether it should fight or just reach the end: the current rewards pay far more for running, and reward normalization doesn't change that.
+1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; at first it only learned to fire constantly, until an entropy bonus and reward normalization fixed that (see Status). Suggested next moves: try `--ent-coef 0.01 --normalize-reward` on the levels that haven't trained yet, against their current settings. It has now helped on both `health_gathering` and `defend_the_line`. `simpler_basic`, `rocket_basic` and `basic_audio` are short levels that also need a proper training run. For `health_gathering_supreme`, the untested ideas are extra inputs (item 6) and a memory (item 4). Before retraining `deadly_corridor`, decide whether it should fight or just reach the end: the current rewards pay far more for running, and reward normalization doesn't change that.
 
 ## Related workspace projects
 
