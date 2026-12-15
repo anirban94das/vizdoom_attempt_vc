@@ -1,4 +1,4 @@
-"""A sharp, smooth picture of the agent playing: python watch.py <level> --hd
+"""The sharp, smooth picture that watch.py and the UI show by default.
 
 The agent plays at 160x120, and showing it a sharper picture would change what
 it sees and so how it plays. Instead HdView runs a second game beside the
@@ -6,17 +6,27 @@ agent's own: same seed, same actions, but drawn large and on every tic rather
 than once per action. Doom is deterministic, so both games stay identical.
 """
 
+import ctypes
 import os
+import sys
 from dataclasses import replace
 
 import gymnasium as gym
 import numpy as np
+import pygame
 import vizdoom as vzd
 
 from envs.common import CONFIG_DIR
 from levels import Level
 
-HD_RESOLUTION = vzd.ScreenResolution.RES_1280X960
+# Largest first; all 4:3, like the picture the agent sees.
+RESOLUTIONS = {
+    (1280, 960): vzd.ScreenResolution.RES_1280X960,
+    (1024, 768): vzd.ScreenResolution.RES_1024X768,
+    (800, 600): vzd.ScreenResolution.RES_800X600,
+    (640, 480): vzd.ScreenResolution.RES_640X480,
+}
+WINDOW_MARGIN = 100  # pixels of screen height for the title bar and the taskbar
 
 # Enough to notice the two games going separate ways.
 COMPARED = [
@@ -72,12 +82,28 @@ class HdView(gym.Wrapper):
         super().close()
 
 
+def biggest_that_fits(screen_width: int, screen_height: int) -> vzd.ScreenResolution:
+    for (width, height), resolution in RESOLUTIONS.items():
+        if width <= screen_width and height + WINDOW_MARGIN <= screen_height:
+            return resolution
+    return resolution  # the smallest
+
+
+def screen_size() -> tuple[int, int]:
+    if sys.platform == "win32":
+        # Use real pixels: otherwise Windows enlarges the window by the display
+        # scale (125% on many laptops), which blurs it and can push it off screen.
+        ctypes.windll.user32.SetProcessDPIAware()
+    pygame.display.init()
+    return pygame.display.get_desktop_sizes()[0]
+
+
 def make_hd_env(level: Level, render_mode: str | None = None, **kwargs) -> gym.Env:
     """level's game with an HdView. render_mode is ignored: the view is the window."""
     view = replace(level, extra_inputs=False).make_env(  # else the markings are drawn too
         render_mode="human",
         frame_skip=1,
-        screen_resolution=HD_RESOLUTION,
+        screen_resolution=biggest_that_fits(*screen_size()),
         # Two games in one process must not share a settings file.
         doom_config_path=str(CONFIG_DIR / f"vizdoom_{os.getpid()}_hd.ini"),
         **kwargs,

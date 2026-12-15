@@ -3,11 +3,13 @@
 import contextlib
 import io
 import unittest
+from unittest import mock
 
 import gymnasium as gym
 import numpy as np
 
-from envs.hd_view import HdView
+import watch
+from envs.hd_view import HdView, biggest_that_fits
 
 
 class WalkingGame(gym.Env):
@@ -62,6 +64,29 @@ class HdViewTest(unittest.TestCase):
     def test_warns_once_when_the_games_differ(self):
         text = play(HdView(WalkingGame(4), WalkingGame(1, drift=1)))
         self.assertEqual(text.count("WARNING"), 1)
+
+    def test_picture_fits_the_screen(self):
+        for screen, expected in [
+            ((1920, 1080), "RES_1280X960"),
+            ((1536, 864), "RES_800X600"),
+            ((800, 500), "RES_640X480"),
+        ]:
+            self.assertEqual(biggest_that_fits(*screen).name, expected)
+
+
+class WatchCommandTest(unittest.TestCase):
+    def uses_hd(self, *argv):
+        with mock.patch("sys.argv", ["watch.py", *argv]), mock.patch.object(
+            watch, "run_watch"
+        ) as run_watch:
+            watch.main()
+        make_env = run_watch.call_args.args[0]
+        return getattr(getattr(make_env, "func", None), "__name__", "") == "make_hd_env"
+
+    def test_hd_is_the_default(self):
+        self.assertTrue(self.uses_hd("basic"))
+        self.assertFalse(self.uses_hd("basic", "--no-hd"))
+        self.assertFalse(self.uses_hd("basic_audio"))  # has its own kind of game
 
 
 if __name__ == "__main__":
