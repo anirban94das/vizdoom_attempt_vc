@@ -13,14 +13,14 @@ All 12 single-player scenarios and full-game levels are **implemented**; trainin
 | Level | Model | Random | Best single button | Better than simple play? |
 |---|---|---|---|---|
 | `basic` | 87.8 | -59.8 | -84.1 (ATTACK) | **Yes** |
-| `health_gathering` | 2100 | 388 | not measured (doing nothing: 284) | **Yes** |
-| `health_gathering_supreme` | 1664 | 325 | 302 (MOVE_FORWARD) | **Yes** |
-| `defend_the_line` | 19.6 | 7.4 | 10.6 (ATTACK) | **Yes** |
+| `health_gathering` | 2081.8 | 405.9 | 311.2 (MOVE_FORWARD) | **Yes** |
+| `health_gathering_supreme` | 1565.0 | 332.4 | 312.5 (MOVE_FORWARD) | **Yes** |
+| `defend_the_line` | 19.6 | 7.6 | 10.5 (ATTACK) | **Yes** |
 | `deadly_corridor` | 1006.8 | -41.3 | 1006.8 (MOVE_FORWARD) | No |
 | `simpler_basic` | -48.0 | -59.8 | -90.2 (ATTACK) | No |
 | `basic_audio` | -84.1 | -59.8 | -84.1 (ATTACK) | No |
 
-These are game scores without bonus rewards, over 100 episodes, except the `health_gathering` row and the simple players for `health_gathering_supreme` (20 episodes). `python results.py` prints the current table (see Usage). In more detail:
+These are game scores without bonus rewards, over the same 100 episodes for every player. Numbers elsewhere in this file can differ a little because they come from other episodes: the `health_gathering_supreme` model scored 1664 on one set and 1565 on this one. `python results.py` prints the current table (see Usage). In more detail:
 
 - **Trained and performing well:** `basic` (single room, one monster) and `health_gathering` (survives to the time limit, the maximum score of 2100). Three 300k-step runs of `health_gathering` scored 2009, 2100 and 2100, using three changes together: paying only for medkits, reward normalization and an entropy bonus. The medkit reward hasn't been tested without the other two.
 - **Trained, with caveats:**
@@ -370,7 +370,7 @@ A kill is worth 20 and a hit 5, so the distance reward dwarfs them. Never shooti
 
 ## Performance notes
 
-- Envs run via `SubprocVecEnv` (one ViZDoom instance per OS process) rather than the sequential `DummyVecEnv` default — ViZDoom's engine step is CPU-bound (software rendering), so this is meant to parallelize it across cores (this relies on the 1 ms Windows timer fix; see Known gotchas). `N_ENVS = 12` (in `train_common.py`) on this machine's 8-core/16-thread CPU — throughput is capped more by physical cores than logical ones, and 14 hit a startup race.
+- Envs run via `SubprocVecEnv` (one ViZDoom instance per OS process) rather than the sequential `DummyVecEnv` default — ViZDoom's engine step is CPU-bound (software rendering), so this is meant to parallelize it across cores (this relies on the 1 ms Windows timer fix; see Known gotchas). `N_ENVS = 12` (in `train_common.py`) on this machine's 8-core/16-thread CPU. Real training on `health_gathering` ran at about 775 steps/s with 8 games, 800 with 10 and 910 with 12 (2026-12-16, at least two runs each). 12 games need about 5 GB of free memory, and 14 didn't fit. Throughput is capped more by physical cores than logical ones, and 14 hit a startup race.
 - **Never run two training scripts at the same time** — each spawns its own `N_ENVS` `SubprocVecEnv` workers, and running two oversubscribes this machine's 8 physical cores.
 - `frame_skip=4` — the policy acts once every 4 engine ticks rather than every tick, matching standard Atari/ViZDoom RL practice.
 - Native render resolution is forced down to `RES_160X120` since the pipeline resizes to 84x84 anyway — no reason to make the software rasterizer draw 4x more pixels per step across every parallel worker.
@@ -419,7 +419,7 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Behavior-cloning warm start from human play** (ViZDoom `SPECTATOR` mode → supervised pretrain → PPO) | Skips the random-wandering phase; bridges supervised learning and RL |
 | 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), ~~results table~~ (**done**: `results.py`) | Keeps many experiments comparable |
-| 10 | ~~**Fix multi-worker stalls**~~ — done with a 1 ms Windows timer; next, re-pick `N_ENVS` from a fresh benchmark | About 2.8x faster training on `basic` |
+| 10 | ~~**Fix multi-worker stalls**~~ — done with a 1 ms Windows timer; a fresh benchmark confirmed `N_ENVS = 12` (14 didn't fit in memory) | About 2.8x faster training on `basic` |
 | 11 | ~~**Fix the multi-worker startup freeze**~~ — **done**: engines launch one at a time, with a timeout and automatic restart | A multi-worker run could hang before its first step |
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
 | 13 | **Slim worker processes** (~535 MB each today) | Frees ~5 GB at 12 workers |
