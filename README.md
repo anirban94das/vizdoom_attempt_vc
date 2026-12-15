@@ -38,7 +38,7 @@ Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_c
 | `armor_change_bonus` | Net `ARMOR` delta per step | 0.5 (full levels) |
 | `exploration_cell_size` | (knob, not a bonus) size of an exploration grid cell in map units | 32 ≈ one Doom grid tile |
 
-Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every train script accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
+Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every train script accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), `--normalize-reward` (experimental, off by default: scales rewards to a steady size for PPO while reported scores stay raw; a resumed model keeps whatever it was trained with), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
 
 ### Policy architecture
 
@@ -249,6 +249,8 @@ train_common.py                   Shared runner: reward-flag parser, vec-env +
                                    callbacks + auto-resume/warm-start/fresh
                                    logic (run_training), learning-rate schedule,
                                    watch loop (run_watch)
+reward_norm.py                    Optional reward normalization (--normalize-reward);
+                                   its statistics are saved inside the model zip
 scenarios/                        Per-scenario entry points (run from the repo
                                    root: python scenarios/train_basic.py)
 scenarios/_bootstrap.py           sys.path shim so the moved scripts still
