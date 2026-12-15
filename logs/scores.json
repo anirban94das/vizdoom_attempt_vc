@@ -1,21 +1,170 @@
 {
-  "deadly_corridor": {
+  "basic": {
     "model": {
-      "episodes": 20,
-      "hash": "9c8781b50916ce0b",
-      "note": "measured 2026-12-15, see CLAUDE.md",
-      "score": 1038.9
+      "episodes": 100,
+      "hash": "1fc79d1c5fff6685",
+      "measured": "2026-12-15",
+      "score": 87.81,
+      "seed": 5000,
+      "std_error": 1.0
     },
     "simple": {
-      "MOVE_FORWARD": {
-        "episodes": 20,
-        "note": "measured 2026-12-15, see CLAUDE.md",
-        "score": 1038.9
+      "ATTACK": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -84.11,
+        "seed": 5000,
+        "std_error": 23.95
+      },
+      "MOVE_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "MOVE_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "nothing": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
       },
       "random": {
-        "episodes": 20,
-        "note": "measured 2026-12-15, see CLAUDE.md",
-        "score": -42.6
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -59.75,
+        "seed": 5000,
+        "std_error": 18.85
+      }
+    }
+  },
+  "basic_audio": {
+    "model": {
+      "episodes": 100,
+      "hash": "02e16eadf6d2f2fc",
+      "measured": "2026-12-15",
+      "score": -84.11,
+      "seed": 5000,
+      "std_error": 23.95
+    },
+    "simple": {
+      "ATTACK": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -84.11,
+        "seed": 5000,
+        "std_error": 23.95
+      },
+      "MOVE_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "MOVE_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "nothing": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "random": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -59.75,
+        "seed": 5000,
+        "std_error": 18.85
+      }
+    }
+  },
+  "deadly_corridor": {
+    "model": {
+      "episodes": 100,
+      "hash": "9c8781b50916ce0b",
+      "measured": "2026-12-15",
+      "score": 1006.8,
+      "seed": 5000,
+      "std_error": 57.92
+    },
+    "simple": {
+      "ATTACK": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -115.88,
+        "seed": 5000,
+        "std_error": 0.01
+      },
+      "MOVE_BACKWARD": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -115.98,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "MOVE_FORWARD": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 1006.8,
+        "seed": 5000,
+        "std_error": 57.92
+      },
+      "MOVE_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -115.88,
+        "seed": 5000,
+        "std_error": 0.01
+      },
+      "MOVE_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -115.99,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "TURN_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -115.88,
+        "seed": 5000,
+        "std_error": 0.01
+      },
+      "TURN_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -115.88,
+        "seed": 5000,
+        "std_error": 0.01
+      },
+      "nothing": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -115.88,
+        "seed": 5000,
+        "std_error": 0.01
+      },
+      "random": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -41.29,
+        "seed": 5000,
+        "std_error": 9.18
       }
     }
   },
@@ -23,24 +172,46 @@
     "model": {
       "episodes": 100,
       "hash": "1c6500fe42a089c6",
-      "note": "measured 2026-12-15, see CLAUDE.md",
-      "score": 10.58
+      "measured": "2026-12-15",
+      "score": 10.48,
+      "seed": 5000,
+      "std_error": 0.23
     },
     "simple": {
       "ATTACK": {
         "episodes": 100,
-        "note": "measured 2026-12-15, see CLAUDE.md",
-        "score": 10.58
+        "measured": "2026-12-15",
+        "score": 10.48,
+        "seed": 5000,
+        "std_error": 0.23
+      },
+      "TURN_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 1.92,
+        "seed": 5000,
+        "std_error": 0.18
+      },
+      "TURN_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 1.92,
+        "seed": 5000,
+        "std_error": 0.18
       },
       "nothing": {
         "episodes": 100,
-        "note": "measured 2026-12-15, see CLAUDE.md",
-        "score": 1.68
+        "measured": "2026-12-15",
+        "score": 1.92,
+        "seed": 5000,
+        "std_error": 0.18
       },
       "random": {
         "episodes": 100,
-        "note": "measured 2026-12-15, see CLAUDE.md",
-        "score": 7.36
+        "measured": "2026-12-15",
+        "score": 7.56,
+        "seed": 5000,
+        "std_error": 0.38
       }
     }
   },
@@ -86,6 +257,100 @@
         "episodes": 20,
         "note": "measured 2026-12-15, see CLAUDE.md",
         "score": 324.95
+      }
+    }
+  },
+  "rocket_basic": {
+    "model": {
+      "episodes": 100,
+      "hash": "e629402b846dfc9a",
+      "measured": "2026-12-15",
+      "score": -259.8,
+      "seed": 5000,
+      "std_error": 10.97
+    },
+    "simple": {
+      "ATTACK": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "MOVE_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "MOVE_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "nothing": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "random": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -135.36,
+        "seed": 5000,
+        "std_error": 18.54
+      }
+    }
+  },
+  "simpler_basic": {
+    "model": {
+      "episodes": 100,
+      "hash": "e629402b846dfc9a",
+      "measured": "2026-12-15",
+      "score": -48.04,
+      "seed": 5000,
+      "std_error": 18.64
+    },
+    "simple": {
+      "ATTACK": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -90.22,
+        "seed": 5000,
+        "std_error": 24.25
+      },
+      "MOVE_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "MOVE_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "nothing": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -300.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "random": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": -59.75,
+        "seed": 5000,
+        "std_error": 18.85
       }
     }
   }
