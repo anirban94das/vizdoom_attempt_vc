@@ -36,8 +36,8 @@ N_STACK = 4  # matches train_common's VecFrameStack(n_stack=4)
 def resolve_scenario(scenario: str, skill: int | None):
     """Level key -> (env factory, its kwargs, model path)."""
     level = get_level(scenario)
-    if level.sound:
-        sys.exit("basic_audio isn't supported (Dict screen+audio observation, not a pure CNN input).")
+    if level.policy != "CnnPolicy":
+        sys.exit(f"{scenario} isn't supported (its model takes more than the screen).")
     if skill is not None and level.skill is None:
         sys.exit(f"{scenario} has no --skill setting")
     return level.make_env, level.skill_kwargs(skill), PROJECT_ROOT / level.model_path
