@@ -10,13 +10,14 @@ The agent is a CNN policy trained with **PPO** (via `stable-baselines3`) directl
 
 All 12 single-player scenarios and full-game levels are **implemented**; training progress varies per scenario:
 
-- **Trained and performing well:** `basic` (single room, one monster) and `health_gathering` (survives to the time limit, the maximum score of 2100).
+- **Trained and performing well:** `basic` (single room, one monster) and `health_gathering` (survives to the time limit, the maximum score of 2100). Three 300k-step runs of `health_gathering` scored 2009, 2100 and 2100, using three changes together: paying only for medkits, reward normalization and an entropy bonus. The medkit reward hasn't been tested without the other two.
 - **Trained, with caveats:**
   - `defend_the_line`: ~200k+ steps, about 11 real kills per episode. **That is no better than holding down fire:** over the same 20 episodes, the saved model and a policy that only presses ATTACK got identical results (game score 10.7, 13.1 hits). It hasn't shown any aiming yet.
   - `deadly_corridor`: **the current model never shoots; it plays exactly like a policy that only runs forward.** An early unshaped baseline climbed `ep_rew_mean` from -88 to +151 over 950k steps. The reward-shaped follow-up farmed kill bonuses from monsters killing each other (see Known gotchas). With that fixed, a 301k-step retrain from random weights on 2026-12-11 (the baseline file is missing from this machine) still ended with 0 hits per episode. This may be what the rewards favour rather than failed training: see "Running past the enemies pays" below.
   - `simpler_basic` and `rocket_basic` have saved models that haven't been evaluated yet.
   - `basic_audio` (screen+sound observation) ran ~50k steps — enough to confirm OpenAL works on this machine, not enough to learn (unshaped score -208).
-- **Implemented, not yet trained:** `defend_the_center`, `health_gathering_supreme`, `my_way_home`, `predict_position`, `take_cover`, and all full DOOM / DOOM II levels.
+- **Trained in tests, no model installed yet:** `health_gathering_supreme`. Three 300k-step runs, starting from the 2100 `health_gathering` model and using that level's settings, scored 1578, 1298 and 1072 (game score, 20 episodes each). For comparison: the same starting model without training on this level 659, random actions 325, doing nothing 284. Training reward was still rising at the end, so longer runs may do better. The level's own defaults are still the older settings, which weren't run for comparison.
+- **Implemented, not yet trained:** `defend_the_center`, `my_way_home`, `predict_position`, `take_cover`, and all full DOOM / DOOM II levels.
 
 Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `train.py doom_<MAP>`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
 
@@ -24,7 +25,7 @@ Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `t
 
 ### Reward shaping
 
-Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_corridor: distance + death penalty; full game levels: literally just reaching the exit). Opt-in settings (`envs/reward_shaping.py`) add denser signal on top of any scenario's built-in reward; each scenario's env module (`levels.py`) turns on the ones that match its objective:
+Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_corridor: distance + death penalty; full game levels: literally just reaching the exit). Opt-in settings (`envs/reward_shaping.py`) add denser signal on top of any scenario's built-in reward; each level's entry in `levels.py` turns on the ones that match its objective:
 
 | Bonus | What it rewards | Example defaults |
 |---|---|---|
@@ -172,7 +173,7 @@ python train.py doom_E1M1 --skill 3
 python train.py doom_MAP01
 ```
 
-Add `_extra` to any level except `basic_audio` to also give the agent markings for enemies and pickups, plus its health, armor, ammo and weapon as numbers. It trains its own separate model:
+Add `_extra` to any level except `basic_audio` to also give the agent markings for enemies and pickups, plus its health, armor, ammo and weapon as numbers. It trains its own separate model. This is still unproven: the one known result is a single `health_gathering_extra` run, stopped at about 80k steps, that scored 2100 under that level's older reward. `health_gathering_extra` now uses the level's new settings, and that combination is untested:
 
 ```powershell
 python train.py health_gathering_extra
@@ -229,7 +230,7 @@ python -m unittest discover -s tests -t .
 
 ### Auto-resume
 
-`train.py` checks for the level's single fixed model file under `models/latest/` on startup and resumes from it with `PPO.load` if present, otherwise starts fresh (or from a configured warm-start — see below). There are no step-numbered checkpoints to manage — `training_utils.OverwriteCheckpointCallback` saves to that same fixed path roughly every 10k timesteps, replacing it atomically (written to a temporary file, then renamed), so exactly one file per scenario exists there, it's always current, and stopping mid-save can't corrupt it. The learning rate anneals afresh over each run, resumed or not. Separately, the model with the best unshaped eval score so far is kept at `models/best/<same name>.zip`; to go back to it after a collapse, run e.g. `python import_model.py models/best/ppo_basic.zip --scenario basic`. The first evaluation comes after ~50k steps, so a level has no best model until it has trained that long with the current code (none do yet). To force a from-scratch run, delete that scenario's file under `models/latest/` first. An imported model replaces that same file, so training and watching pick it up automatically.
+`train.py` checks for the level's single fixed model file under `models/latest/` on startup and resumes from it with `PPO.load` if present, otherwise starts fresh (or from a configured warm-start — see below). There are no step-numbered checkpoints to manage — `training_utils.OverwriteCheckpointCallback` saves to that same fixed path roughly every 10k timesteps, replacing it atomically (written to a temporary file, then renamed), so exactly one file per scenario exists there, it's always current, and stopping mid-save can't corrupt it. The learning rate anneals afresh over each run, resumed or not. Separately, the model with the best unshaped eval score so far is kept at `models/best/<same name>.zip`; to go back to it after a collapse, run e.g. `python import_model.py models/best/ppo_basic.zip --scenario basic`. The first evaluation comes after ~50k steps, so a level has no best model until it has trained that long with the current code. Check the score in the matching `.json` before restoring one: on 2026-12-15 the only best model on the development machine was a `health_gathering` one scoring 284, which is the stand-still score, while `models/latest/` holds the 2100 one. To force a from-scratch run, delete that scenario's file under `models/latest/` first. An imported model replaces that same file, so training and watching pick it up automatically.
 
 Warm starts (used only when no checkpoint exists yet): `train.py deadly_corridor` starts from `models/ppo_deadly_corridor.zip` (its pre-shaping baseline run — it trains under the `ppo_deadly_corridor_shaped` identity since the reward function changed); `train.py health_gathering_supreme` starts from `models/latest/ppo_health_gathering.zip` (same task, harder maze). If that file is missing the script stops with an error instead of silently starting from random weights; pass `--no-warm-start` to train from scratch on purpose. (The `deadly_corridor` baseline file is currently missing from this machine, so a restart there needs `--no-warm-start`.) Both carry weights over but reset the timestep/TensorBoard counter — expect a jump/dip in the reward curve at the handoff.
 
@@ -355,7 +356,7 @@ A kill is worth 20 and a hit 5, so the distance reward dwarfs them. Never shooti
 - **Episode timeouts were treated as deaths (fixed 2026-12-15).** ViZDoom reports a timeout as both `terminated` and `truncated`, so PPO learned that running out of time was as final as dying. `TimeoutAsTruncation` in `envs/common.py` now reports truncation only.
 - **Stopping mid-save could destroy the only checkpoint, and a collapsed policy overwrote the good one (fixed 2026-12-15).** Saves are now atomic, and `models/best/` keeps the best-scoring model separately.
 
-## Future enhancements (1-3 done, rest ideas)
+## Future enhancements (1-3 and 10-12 done, 6 built but unproven, rest ideas)
 
 Candidate next steps once the remaining scenarios have trained, roughly in value-per-effort order. See `CLAUDE.md` → "Future enhancements" for the fuller reasoning behind each.
 
@@ -366,7 +367,7 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 3 | ~~**Atari-style PPO hyperparameters**~~ — **done**, see `train_common.PPO_HYPERPARAMS` | SB3 defaults are tuned for low-dim MuJoCo tasks; with 12 envs they meant ~24.6k steps per update; now ~1.5k |
 | 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels | Four stacked frames can't remember which corridor was already visited |
 | 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
-| 6 | **Game-variable HUD vector alongside pixels** (`HEALTH`, ammo, kills…) via `MultiInputPolicy` | Stops the CNN having to learn to read on-screen numbers; reuses `basic_audio`'s Dict-obs plumbing |
+| 6 | **Game-variable HUD vector alongside pixels** — **built, not yet shown to help**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage). Next: compare it with the screen-only version of the same level | Stops the CNN having to learn to read on-screen numbers |
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Behavior-cloning warm start from human play** (ViZDoom `SPECTATOR` mode → supervised pretrain → PPO) | Skips the random-wandering phase; bridges supervised learning and RL |
 | 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), leaderboard from `training_history.jsonl` | Keeps many experiments comparable |
@@ -375,7 +376,7 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
 | 13 | **Slim worker processes** (~535 MB each today) | Frees ~5 GB at 12 workers |
 
-1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; it learned to fire constantly (see Status). Suggested next moves: train `health_gathering_supreme` (it starts from the `health_gathering` model; try that level's new settings there too), then compare `--normalize-reward` on and off on `defend_the_line`, where the score comes from kills and 10.7 (only pressing ATTACK) is the number to beat. Before retraining `deadly_corridor`, decide whether it should fight or just reach the end: the current rewards pay far more for running, and reward normalization doesn't change that.
+1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; it learned to fire constantly (see Status). Suggested next moves: train `health_gathering_supreme` for longer (see Status; its defaults are still the older settings, so pass `--ent-coef 0.01 --normalize-reward --game-reward-scale 0 --health-change-bonus 0 --health-pickup-bonus 1`), then compare `--normalize-reward` on and off on `defend_the_line`, where the score comes from kills and 10.7 (only pressing ATTACK) is the number to beat. Before retraining `deadly_corridor`, decide whether it should fight or just reach the end: the current rewards pay far more for running, and reward normalization doesn't change that.
 
 ## Related workspace projects
 
