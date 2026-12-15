@@ -18,7 +18,7 @@ train_basic_audio.py):
   VecFrameStack (n_stack=1) rather than stacking dicts.
 
 Reward shaping: all off by default, same as basic.wad (built-in reward
-suffices). The launch logic (per-process config, startup jitter) and the
+suffices). The launch logic (per-process config, guarded engine launch) and the
 stats/bonus wrappers are reused from envs.common — they only touch
 reward/info, so they're observation-agnostic.
 

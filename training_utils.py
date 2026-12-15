@@ -204,12 +204,19 @@ class EpisodeRecapCallback(BaseCallback):
         print(f"[recap] appended to {self.history_path}")
 
 
+# Every unshaped eval plays the same episodes (same monster spawns), whatever
+# seed the run itself trained with, so scores can be compared between
+# checkpoints and between runs.
+EVAL_SEED = 1000
+
+
 def evaluate_unshaped(
     model,
     make_env_fn: Callable,
     env_kwargs: dict,
     n_stack: int = 4,
     n_episodes: int = 5,
+    seed: int = EVAL_SEED,
 ) -> dict[str, float]:
     """Plays n_episodes deterministic episodes on a fresh single env built via
     make_env_fn(**env_kwargs) and returns the mean reward plus mean
@@ -217,7 +224,8 @@ def evaluate_unshaped(
     every reward-shaping bonus forced to 0.0 (see train_common.ZERO_SHAPING_KWARGS),
     so the returned reward is the scenario's built-in score rather than the
     shaped training signal - the number that stays comparable across runs
-    with different shaping, unlike ep_rew_mean.
+    with different shaping, unlike ep_rew_mean. Seeded, so the same model
+    always gets the same score.
 
     Builds and tears down its own env per call rather than caching one, since
     this only runs every eval_freq (tens of thousands of steps) - not worth
@@ -228,6 +236,8 @@ def evaluate_unshaped(
     vec_env = DummyVecEnv([lambda: make_env_fn(**env_kwargs)])
     if n_stack > 1:
         vec_env = VecFrameStack(vec_env, n_stack=n_stack)
+    # Takes effect at the first reset; later episodes continue that stream.
+    vec_env.seed(seed)
 
     stat_keys = [k for k in EpisodeRecapCallback.STAT_KEYS if k != "reward"]
     rewards: list[float] = []
@@ -341,6 +351,7 @@ class UnshapedEvalCallback(BaseCallback):
             "seed": self.seed,
             "cumulative_timesteps": int(self.num_timesteps),
             "n_eval_episodes": self.n_eval_episodes,
+            "eval_seed": EVAL_SEED,
         }
         summary["mean_reward_unshaped"] = result["mean_reward"]
         for key, value in result.items():

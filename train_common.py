@@ -51,6 +51,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecFrameStack
 
+from envs.launch import launch_workers
 from training_utils import (
     BestModelKeeper,
     EpisodeRecapCallback,
@@ -247,9 +248,9 @@ def run_training(
     # SubprocVecEnv runs each ViZDoom instance in its own process. ViZDoom's
     # engine step is CPU-bound (software rendering), so DummyVecEnv's
     # single-process/sequential stepping left most cores idle.
-    vec_env = make_vec_env(
+    vec_env = launch_workers(lambda: make_vec_env(
         make_env_fn, n_envs=N_ENVS, seed=seed, vec_env_cls=SubprocVecEnv, env_kwargs=env_kwargs
-    )
+    ))
     # Frame-stacking at the vec-env level (not per-env) so each worker ships
     # one (84,84,1) frame across its process pipe per step, not a full stack.
     # n_stack=1 skips stacking entirely (basic_audio: the audio buffer already

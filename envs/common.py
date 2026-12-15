@@ -12,15 +12,15 @@ step instead of a full 4-frame stack.
 
 import ctypes
 import os
-import random
 import sys
-import time
 from pathlib import Path
 
 import gymnasium as gym
 import vizdoom as vzd
 import vizdoom.gymnasium_wrapper  # noqa: F401  (registers Vizdoom* env ids)
 from gymnasium.wrappers import GrayscaleObservation, ReshapeObservation, ResizeObservation
+
+from envs.launch import EngineLaunch, engine_lock
 
 CONFIG_DIR = Path("configs")
 
@@ -398,7 +398,7 @@ def make_raw_vizdoom_env(
     **extra_game_kwargs,
 ) -> gym.Env:
     """Creates the bare gym.make(...) env with the per-process config file and
-    startup jitter, before any observation/reward wrapping. Split out from
+    guarded engine launch, before any observation/reward wrapping. Split out from
     make_vizdoom_env so envs that need a different observation pipeline (e.g.
     basic_audio's screen+audio dict) can reuse the launch logic.
 
@@ -417,32 +417,27 @@ def make_raw_vizdoom_env(
     CONFIG_DIR.mkdir(exist_ok=True)
     doom_config_path = str(CONFIG_DIR / f"vizdoom_{os.getpid()}.ini")
 
-    # SubprocVecEnv starts all workers at once, so every worker's DoomGame
-    # boots in the same instant. Under heavy concurrency that race left one
-    # worker's engine half-initialized (state stuck at None, "Call reset
-    # before using step" on the first step). Jittering startup spreads the
-    # engine boots out instead of hitting them all simultaneously.
-    time.sleep(random.uniform(0, 2.0))
-
-    env = gym.make(
-        env_id,
-        render_mode=render_mode,
-        frame_skip=frame_skip,
-        doom_config_path=doom_config_path,
-        # Native render resolution: default is usually higher than 84x84, but
-        # we resize down to 84x84 anyway, so render at the smallest ViZDoom
-        # supports (still comfortably >84px) to cut the software rasterizer's
-        # per-step cost in every parallel worker.
-        screen_resolution=screen_resolution,
-        # Force a uniform 3-channel screen buffer. Most scenario .cfgs use
-        # CRCGCB (which the gymnasium wrapper silently coerces to RGB24
-        # anyway), but rocket_basic.cfg / simpler_basic.cfg declare GRAY8,
-        # which the wrapper keeps as single-channel — that would break the
-        # GrayscaleObservation step below, which expects 3 channels in.
-        screen_format=vzd.ScreenFormat.RGB24,
-        **extra_game_kwargs,
-    )
-    return TimeoutAsTruncation(env)
+    # One engine at a time, machine-wide: see envs/launch.py.
+    with engine_lock():
+        env = gym.make(
+            env_id,
+            render_mode=render_mode,
+            frame_skip=frame_skip,
+            doom_config_path=doom_config_path,
+            # Native render resolution: default is usually higher than 84x84, but
+            # we resize down to 84x84 anyway, so render at the smallest ViZDoom
+            # supports (still comfortably >84px) to cut the software rasterizer's
+            # per-step cost in every parallel worker.
+            screen_resolution=screen_resolution,
+            # Force a uniform 3-channel screen buffer. Most scenario .cfgs use
+            # CRCGCB (which the gymnasium wrapper silently coerces to RGB24
+            # anyway), but rocket_basic.cfg / simpler_basic.cfg declare GRAY8,
+            # which the wrapper keeps as single-channel — that would break the
+            # GrayscaleObservation step below, which expects 3 channels in.
+            screen_format=vzd.ScreenFormat.RGB24,
+            **extra_game_kwargs,
+        )
+    return TimeoutAsTruncation(EngineLaunch(env))
 
 
 def apply_stats_and_reward_shaping(

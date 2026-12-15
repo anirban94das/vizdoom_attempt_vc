@@ -54,8 +54,8 @@ saves to `models/latest/ppo_basic.zip` about every 10k steps.
   rewards, and the best one so far is saved in `models/best/` (see section 7 to restore it).
 - **Run only one training script at a time.** Each one starts 12 worker processes, and
   two at once fight over the 8 CPU cores.
-- If nothing happens for about a minute after the game engines start, the run has hit
-  the known startup freeze (see "Open issues" in CLAUDE.md). Press Ctrl+C and run it again.
+- If a game engine gets stuck while starting, the run prints an error after 30 seconds and
+  restarts its workers by itself, up to 3 times. You don't need to do anything.
 
 Other scenarios work the same way. Each one has its own script in `scenarios/`:
 ```powershell
