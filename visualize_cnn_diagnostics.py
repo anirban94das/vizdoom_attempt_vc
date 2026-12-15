@@ -1,6 +1,6 @@
 """Zeiler & Fergus (2014) "Visualizing and Understanding Convolutional
 Networks" style diagnostics for this project's PPO CnnPolicy
-(NatureCNN -> action_net / value_net, see train_ui.py's _render_cnn).
+(NatureCNN -> action_net / value_net, see ui_actions.py's _render_cnn).
 
 Three techniques, each a section of the paper:
 

@@ -6,8 +6,8 @@ ViZDoom window and the playlist moves on when that process exits. Levels with
 no saved model under models/latest/ are skipped. Ends with a summary table
 built from each level's `[watch done]` line.
 
-The level list, watch scripts and model paths come from train_ui.py (the
-same tables its "Watch All..." button uses), so there's one source of truth.
+The level list, watch scripts and model paths come from levels.py (the
+same tables the UI's "Watch All..." button uses), so there's one source of truth.
 
     python scenarios/watch_all.py --episodes 3
     python scenarios/watch_all.py --levels "Basic,Defend the Line"
@@ -24,7 +24,7 @@ import sys
 
 import _bootstrap  # noqa: F401  -- prepends the repo root to sys.path
 
-from train_ui import LEVELS, MODEL_PATHS, PROJECT_ROOT, WATCH_SCRIPTS
+from levels import LEVELS, MODEL_PATHS, PROJECT_ROOT, WATCH_SCRIPTS
 
 DONE_RE = re.compile(r"\[watch done\] .*avg reward (-?[\d.]+) avg credited kills (-?[\d.]+)")
 

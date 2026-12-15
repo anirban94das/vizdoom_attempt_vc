@@ -73,7 +73,7 @@ def _resolve_scenario(scenario: str, map_id: str | None, skill: int):
         raise ValueError(f"Unknown scenario {scenario!r}. Known: {known}, or doom_<MAP> (e.g. doom_E1M1).")
 
     # Every envs/<key>_env.py follows the same make_<key>_env / SHAPING_DEFAULTS
-    # naming, so this avoids a third hand-maintained copy of what train_ui.py
+    # naming, so this avoids a third hand-maintained copy of what levels.py
     # and each train_*.py already declare.
     module = importlib.import_module(f"envs.{scenario}_env")
     make_env_fn = getattr(module, f"make_{scenario}_env")

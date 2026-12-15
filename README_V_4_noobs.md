@@ -83,7 +83,8 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 - `scenarios/` — one short PPO training entry point (`train_*.py`) and one live viewer (`watch_agent_*.py`) per level; run them from the repo root. The shared machinery lives in `train_common.py`
 - `scenarios/watch_all.py` — the "highlight reel": watches every trained level in turn (what the UI's Watch All button does)
 - `scenarios/_bootstrap.py` — tiny helper each scenario script imports first so it can still find `train_common` / `envs` from the subfolder
-- `train_ui.py` — the GUI wrapper around all of the above
+- `levels.py` — the list of levels the GUI shows: which scripts to run, where each model is saved, descriptions, default bonuses
+- `train_ui.py` — the file you run to open the GUI, a wrapper around all of the above. Its code is in `ui_window.py` (what the window looks like) and `ui_actions.py` (what each button does)
 - `model_io.py` + `export_model.py` / `import_model.py` — save a trained model to one file / load one back in (what the UI's Export/Import buttons run)
 - `ablation.py` — runs one level several times from scratch with different bonus settings and prints a table comparing them, using the "fair scorecard" from Future enhancement #1 below (already built)
 - `train_ui.py`'s "Visualize Model" button draws a picture of the network's architecture (layers/shapes) straight from the trained model, not part of training itself

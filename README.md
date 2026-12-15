@@ -247,7 +247,11 @@ scenarios/watch_agent*.py         Reloads that scenario's models/latest/ file
                                    (--episodes N to stop after N)
 scenarios/watch_all.py            Watch playlist: every trained level in turn,
                                    N episodes each, summary table at the end
-train_ui.py                       Tkinter launcher (repo root) — all 14 levels,
+levels.py                         Level data for the UI and watch_all: scripts,
+                                   model paths, descriptions, reward defaults
+ui_window.py                      UI layout: menu, buttons, fields, log pane
+ui_actions.py                     What each UI button does (launch, stop, queues)
+train_ui.py                       Starting point of the Tkinter UI — all 14 levels,
                                    reward knobs, train/watch/visualize/exp/imp,
                                    Auto-Train and Watch All playlists
 model_io.py                       Export/import logic: metadata embedded in
