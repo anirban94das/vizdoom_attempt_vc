@@ -21,7 +21,7 @@ All 12 single-player scenarios and full-game levels are **implemented**; trainin
 
 Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `train.py doom_<MAP>`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
 
-`python watch_all.py --list` shows which levels currently have a model. The scores above are for models on the development machine: `models/latest/` isn't in git, so a fresh clone has nothing to watch until you train a level or import a model. A few older models are in `models/backups/`.
+`python watch_all.py --list` shows which levels currently have a model. The scores above are for models on the development machine: `models/latest/` isn't in git, so a fresh clone has nothing to watch until you train a level or import a model. No models are in git at all: share one with `export_model.py`.
 
 ### Reward shaping
 
