@@ -17,6 +17,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
 
+import train_common
 import training_utils
 from train import parse_args
 from envs.common import TimeoutAsTruncation, make_vizdoom_env
@@ -238,6 +239,21 @@ class BestModelKeeperTest(TempDirTest):
         self.assertEqual(self.path.read_text(), "hard")
         archived = [p for p in self.path.parent.glob("m_*.zip")]
         self.assertEqual([p.read_text() for p in archived], ["easy"])
+
+
+class CloseGamesTest(unittest.TestCase):
+    def test_games_close_when_the_model_cannot_be_loaded(self):
+        games = mock.Mock()
+        args = SimpleNamespace(ent_coef=0.0, target_kl=None)
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(train_common, "start_games", return_value=games),
+            mock.patch.object(train_common, "make_model", side_effect=ValueError),
+        ):
+            path = Path(tmp) / "latest" / "m.zip"
+            with self.assertRaises(ValueError):
+                train_common.run_training(None, {}, "test", path, 10, args)
+        games.close.assert_called_once()
 
 
 if __name__ == "__main__":

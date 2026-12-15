@@ -43,8 +43,9 @@ from pathlib import Path
 from typing import Callable
 
 from stable_baselines3 import PPO
+from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecFrameStack
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnv, VecFrameStack
 
 from envs.launch import launch_workers
 from levels import REWARD_KNOBS
@@ -124,7 +125,7 @@ INITIAL_LEARNING_RATE = 2.5e-4
 # these values refresh the policy roughly 16x more often (128*12=1,536 steps
 # per rollout) with each update trained on less stale (closer-to-on-policy)
 # data, and the tighter clip_range adds a second brake on top of that.
-# Applies to every scenario via ppo_overrides below - no per-scenario change
+# Applies to every scenario via make_model below - no per-scenario change
 # needed. Safe to apply on top of an existing checkpoint: these are training
 # hyperparameters, not part of the saved network's architecture.
 PPO_HYPERPARAMS: dict[str, object] = dict(
@@ -145,6 +146,106 @@ ZERO_SHAPING_KWARGS: dict[str, float] = {
 }
 
 
+def start_games(
+    make_env_fn: Callable,
+    env_kwargs: dict,
+    n_stack: int,
+    seed: int | None,
+    normalize_reward: bool,
+    resume_path: Path | None,
+) -> VecEnv:
+    """Launches N_ENVS games and returns them as one env for PPO."""
+    # SubprocVecEnv runs each ViZDoom instance in its own process. ViZDoom's
+    # engine step is CPU-bound (software rendering), so DummyVecEnv's
+    # single-process/sequential stepping left most cores idle.
+    vec_env = launch_workers(lambda: make_vec_env(
+        make_env_fn, n_envs=N_ENVS, seed=seed, vec_env_cls=SubprocVecEnv, env_kwargs=env_kwargs
+    ))
+    # Frame-stacking at the vec-env level (not per-env) so each worker ships
+    # one (84,84,1) frame across its process pipe per step, not a full stack.
+    # n_stack=1 skips stacking entirely (basic_audio: the audio buffer already
+    # carries the temporal signal, and its dict observation doesn't stack).
+    if n_stack > 1:
+        vec_env = VecFrameStack(vec_env, n_stack=n_stack)
+    return wrap_reward_normalization(
+        vec_env, requested=normalize_reward, resume_path=resume_path
+    )
+
+
+def make_callbacks(
+    make_env_fn: Callable,
+    env_kwargs: dict,
+    scenario: str,
+    model_path: Path,
+    n_stack: int,
+    eval_freq: int,
+    n_eval_episodes: int,
+    seed: int | None,
+    history_path: Path,
+    save_best: bool,
+) -> list[BaseCallback]:
+    """What happens during training: save the model, sum up the episodes, and
+    score the agent without bonuses. Frequencies are divided by N_ENVS because
+    SB3 counts one callback step per N_ENVS real timesteps."""
+    best_model = None
+    if save_best:
+        knob_names = {key for key, _flag, _label in REWARD_KNOBS}
+        best_model = BestModelKeeper(
+            model_path.parent.parent / "best" / model_path.name,
+            config={k: v for k, v in env_kwargs.items() if k not in knob_names},
+        )
+    return [
+        OverwriteCheckpointCallback(
+            save_freq=max(10_000 // N_ENVS, 1), save_path=model_path, verbose=1
+        ),
+        EpisodeRecapCallback(scenario=scenario, history_path=history_path, seed=seed),
+        UnshapedEvalCallback(
+            scenario=scenario,
+            make_env_fn=make_env_fn,
+            unshaped_env_kwargs={**env_kwargs, **ZERO_SHAPING_KWARGS},
+            history_path=history_path,
+            eval_freq=max(eval_freq // N_ENVS, 1),
+            n_eval_episodes=n_eval_episodes,
+            n_stack=n_stack,
+            seed=seed,
+            best_model=best_model,
+            verbose=1,
+        ),
+    ]
+
+
+def make_model(
+    start: str,
+    start_path: Path | None,
+    vec_env: VecEnv,
+    policy: str,
+    total_timesteps: int,
+    ent_coef: float,
+    target_kl: float | None,
+    seed: int | None,
+) -> PPO:
+    """The agent to train: loaded from start_path, or new if start is "fresh"
+    (see choose_start)."""
+    settings = dict(
+        device="cuda",
+        tensorboard_log="logs/tensorboard",
+        ent_coef=ent_coef,
+        target_kl=target_kl,
+        seed=seed,
+        **PPO_HYPERPARAMS,
+    )
+    if start == "fresh":
+        print("Starting from a fresh policy")
+        model = PPO(policy, vec_env, verbose=1, **settings)
+    else:
+        print(f"{'Resuming from' if start == 'resume' else 'Warm-starting from'}: {start_path}")
+        model = PPO.load(start_path, env=vec_env, **settings)
+        if start == "resume":
+            restart_lr_schedule(model, total_timesteps)
+    attach_reward_stats(model, vec_env)
+    return model
+
+
 def run_training(
     make_env_fn: Callable,
     env_kwargs: dict,
@@ -161,8 +262,8 @@ def run_training(
     history_path: str | Path = "logs/training_history.jsonl",
     save_best: bool = True,
 ) -> None:
-    """The whole training run: build the vec env, resume/warm-start/create the
-    model, learn for total_timesteps ADDITIONAL steps, save. `scenario` names
+    """The whole training run: start_games, make_callbacks, make_model, learn
+    for total_timesteps ADDITIONAL steps, save. `scenario` names
     the TensorBoard run, the recap history line, and nothing else.
 
     eval_freq/n_eval_episodes control UnshapedEvalCallback (see
@@ -179,7 +280,6 @@ def run_training(
     if seed is None:
         seed = getattr(args, "seed", None)
     model_path = Path(model_path)
-    history_path = Path(history_path)
     # Decided before any worker starts, so a missing file fails immediately.
     start, start_path = choose_start(
         model_path, warm_start_path, allow_fresh=getattr(args, "no_warm_start", False)
@@ -191,106 +291,35 @@ def run_training(
           f"batch_size={PPO_HYPERPARAMS['batch_size']}, n_epochs={PPO_HYPERPARAMS['n_epochs']}, "
           f"clip_range={PPO_HYPERPARAMS['clip_range']}")
 
-    # SubprocVecEnv runs each ViZDoom instance in its own process. ViZDoom's
-    # engine step is CPU-bound (software rendering), so DummyVecEnv's
-    # single-process/sequential stepping left most cores idle.
-    vec_env = launch_workers(lambda: make_vec_env(
-        make_env_fn, n_envs=N_ENVS, seed=seed, vec_env_cls=SubprocVecEnv, env_kwargs=env_kwargs
-    ))
-    # Frame-stacking at the vec-env level (not per-env) so each worker ships
-    # one (84,84,1) frame across its process pipe per step, not a full stack.
-    # n_stack=1 skips stacking entirely (basic_audio: the audio buffer already
-    # carries the temporal signal, and its dict observation doesn't stack).
-    if n_stack > 1:
-        vec_env = VecFrameStack(vec_env, n_stack=n_stack)
-    vec_env = wrap_reward_normalization(
-        vec_env,
-        requested=getattr(args, "normalize_reward", False),
-        resume_path=start_path if start == "resume" else None,
+    resuming = start == "resume"
+    vec_env = start_games(
+        make_env_fn,
+        env_kwargs,
+        n_stack,
+        seed,
+        normalize_reward=getattr(args, "normalize_reward", False),
+        resume_path=start_path if resuming else None,
     )
-
-    # save_freq is per-env steps; the callback fires every N_ENVS actual
-    # timesteps, so this saves roughly every 10_000 real timesteps.
-    checkpoint_callback = OverwriteCheckpointCallback(
-        save_freq=max(10_000 // N_ENVS, 1),
-        save_path=model_path,
-        verbose=1,
-    )
-    recap_callback = EpisodeRecapCallback(
-        scenario=scenario,
-        history_path=history_path,
-        seed=seed,
-    )
-    best_model = None
-    if save_best:
-        knob_names = {key for key, _flag, _label in REWARD_KNOBS}
-        best_model = BestModelKeeper(
-            model_path.parent.parent / "best" / model_path.name,
-            config={k: v for k, v in env_kwargs.items() if k not in knob_names},
-        )
-    eval_callback = UnshapedEvalCallback(
-        scenario=scenario,
-        make_env_fn=make_env_fn,
-        unshaped_env_kwargs={**env_kwargs, **ZERO_SHAPING_KWARGS},
-        history_path=history_path,
-        eval_freq=max(eval_freq // N_ENVS, 1),
-        n_eval_episodes=n_eval_episodes,
-        n_stack=n_stack,
-        seed=seed,
-        best_model=best_model,
-        verbose=1,
-    )
-
-    ppo_overrides = dict(
-        ent_coef=args.ent_coef, target_kl=args.target_kl, seed=seed, **PPO_HYPERPARAMS
-    )
-    if start == "resume":
-        print(f"Resuming from: {model_path}")
-        model = PPO.load(
-            model_path,
-            env=vec_env,
-            device="cuda",
-            tensorboard_log="logs/tensorboard",
-            **ppo_overrides,
-        )
-        restart_lr_schedule(model, total_timesteps)
-        reset_num_timesteps = False
-    elif start == "warm_start":
-        # Weights carry over (visual features/aiming/movement), but the
-        # reward function underneath differs, so timesteps/TensorBoard
-        # logging start fresh.
-        print(f"Warm-starting from: {start_path}")
-        model = PPO.load(
-            start_path,
-            env=vec_env,
-            device="cuda",
-            tensorboard_log="logs/tensorboard",
-            **ppo_overrides,
-        )
-        reset_num_timesteps = True
-    else:
-        print("Starting from a fresh policy")
-        model = PPO(
-            policy,
-            vec_env,
-            verbose=1,
-            tensorboard_log="logs/tensorboard",
-            device="cuda",
-            **ppo_overrides,
-        )
-        reset_num_timesteps = True
-    attach_reward_stats(model, vec_env)
-
-    # Close the SubprocVecEnv even if learn() raises: its N_ENVS workers (and
+    # Close the games even if something below fails: the N_ENVS workers (and
     # their vizdoom.exe engines) otherwise outlive the run. ablation.py calls
     # run_training repeatedly in one process, so without this every finished
     # knob-set left ~N_ENVS idle workers (~0.5 GB each) alive for the rest.
     try:
+        callbacks = make_callbacks(
+            make_env_fn, env_kwargs, scenario, model_path, n_stack,
+            eval_freq, n_eval_episodes, seed, Path(history_path), save_best,
+        )
+        model = make_model(
+            start, start_path, vec_env, policy, total_timesteps,
+            args.ent_coef, args.target_kl, seed,
+        )
         model.learn(
             total_timesteps=total_timesteps,
             tb_log_name=scenario,
-            callback=[checkpoint_callback, recap_callback, eval_callback],
-            reset_num_timesteps=reset_num_timesteps,
+            callback=callbacks,
+            # A warm start counts from zero: the weights carry over, but they
+            # were trained on a different reward.
+            reset_num_timesteps=not resuming,
         )
         atomic_save(model, model_path)
     finally:
