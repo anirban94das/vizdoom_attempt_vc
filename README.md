@@ -24,7 +24,7 @@ Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `t
 
 ### Reward shaping
 
-Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_corridor: distance + death penalty; full game levels: literally just reaching the exit). Opt-in settings (`envs/reward_shaping.py`) add denser signal on top of any scenario's built-in reward; each scenario's env module (`levels.py`) turns on the ones that match its objective:
+Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_corridor: distance + death penalty; full game levels: literally just reaching the exit). Opt-in settings (`envs/reward_shaping.py`) add denser signal on top of any scenario's built-in reward; each level's entry in `levels.py` turns on the ones that match its objective:
 
 | Bonus | What it rewards | Example defaults |
 |---|---|---|
@@ -229,7 +229,7 @@ python -m unittest discover -s tests -t .
 
 ### Auto-resume
 
-`train.py` checks for the level's single fixed model file under `models/latest/` on startup and resumes from it with `PPO.load` if present, otherwise starts fresh (or from a configured warm-start — see below). There are no step-numbered checkpoints to manage — `training_utils.OverwriteCheckpointCallback` saves to that same fixed path roughly every 10k timesteps, replacing it atomically (written to a temporary file, then renamed), so exactly one file per scenario exists there, it's always current, and stopping mid-save can't corrupt it. The learning rate anneals afresh over each run, resumed or not. Separately, the model with the best unshaped eval score so far is kept at `models/best/<same name>.zip`; to go back to it after a collapse, run e.g. `python import_model.py models/best/ppo_basic.zip --scenario basic`. The first evaluation comes after ~50k steps, so a level has no best model until it has trained that long with the current code (none do yet). To force a from-scratch run, delete that scenario's file under `models/latest/` first. An imported model replaces that same file, so training and watching pick it up automatically.
+`train.py` checks for the level's single fixed model file under `models/latest/` on startup and resumes from it with `PPO.load` if present, otherwise starts fresh (or from a configured warm-start — see below). There are no step-numbered checkpoints to manage — `training_utils.OverwriteCheckpointCallback` saves to that same fixed path roughly every 10k timesteps, replacing it atomically (written to a temporary file, then renamed), so exactly one file per scenario exists there, it's always current, and stopping mid-save can't corrupt it. The learning rate anneals afresh over each run, resumed or not. Separately, the model with the best unshaped eval score so far is kept at `models/best/<same name>.zip`; to go back to it after a collapse, run e.g. `python import_model.py models/best/ppo_basic.zip --scenario basic`. The first evaluation comes after ~50k steps, so a level has no best model until it has trained that long with the current code. Check the score in the matching `.json` before restoring one: on 2026-12-15 the only best model on the development machine was a `health_gathering` one scoring 284, which is the stand-still score, while `models/latest/` holds the 2100 one. To force a from-scratch run, delete that scenario's file under `models/latest/` first. An imported model replaces that same file, so training and watching pick it up automatically.
 
 Warm starts (used only when no checkpoint exists yet): `train.py deadly_corridor` starts from `models/ppo_deadly_corridor.zip` (its pre-shaping baseline run — it trains under the `ppo_deadly_corridor_shaped` identity since the reward function changed); `train.py health_gathering_supreme` starts from `models/latest/ppo_health_gathering.zip` (same task, harder maze). If that file is missing the script stops with an error instead of silently starting from random weights; pass `--no-warm-start` to train from scratch on purpose. (The `deadly_corridor` baseline file is currently missing from this machine, so a restart there needs `--no-warm-start`.) Both carry weights over but reset the timestep/TensorBoard counter — expect a jump/dip in the reward curve at the handoff.
 
@@ -355,7 +355,7 @@ A kill is worth 20 and a hit 5, so the distance reward dwarfs them. Never shooti
 - **Episode timeouts were treated as deaths (fixed 2026-12-15).** ViZDoom reports a timeout as both `terminated` and `truncated`, so PPO learned that running out of time was as final as dying. `TimeoutAsTruncation` in `envs/common.py` now reports truncation only.
 - **Stopping mid-save could destroy the only checkpoint, and a collapsed policy overwrote the good one (fixed 2026-12-15).** Saves are now atomic, and `models/best/` keeps the best-scoring model separately.
 
-## Future enhancements (1-3 done, rest ideas)
+## Future enhancements (1-3 and 10-12 done, 6 built but unproven, rest ideas)
 
 Candidate next steps once the remaining scenarios have trained, roughly in value-per-effort order. See `CLAUDE.md` → "Future enhancements" for the fuller reasoning behind each.
 
@@ -366,7 +366,7 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 3 | ~~**Atari-style PPO hyperparameters**~~ — **done**, see `train_common.PPO_HYPERPARAMS` | SB3 defaults are tuned for low-dim MuJoCo tasks; with 12 envs they meant ~24.6k steps per update; now ~1.5k |
 | 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels | Four stacked frames can't remember which corridor was already visited |
 | 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
-| 6 | **Game-variable HUD vector alongside pixels** (`HEALTH`, ammo, kills…) via `MultiInputPolicy` | Stops the CNN having to learn to read on-screen numbers; reuses `basic_audio`'s Dict-obs plumbing |
+| 6 | **Game-variable HUD vector alongside pixels** — **built, not yet shown to help**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage). Next: compare it with the screen-only version of the same level | Stops the CNN having to learn to read on-screen numbers |
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Behavior-cloning warm start from human play** (ViZDoom `SPECTATOR` mode → supervised pretrain → PPO) | Skips the random-wandering phase; bridges supervised learning and RL |
 | 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), leaderboard from `training_history.jsonl` | Keeps many experiments comparable |
