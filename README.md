@@ -13,7 +13,7 @@ All 12 single-player scenarios and full-game levels are **implemented**; trainin
 - **Trained and performing well:** `basic` (single room, one monster) and `health_gathering` (survives to the time limit, the maximum score of 2100). Three 300k-step runs of `health_gathering` scored 2009, 2100 and 2100, using three changes together: paying only for medkits, reward normalization and an entropy bonus. The medkit reward hasn't been tested without the other two.
 - **Trained, with caveats:**
   - `health_gathering_supreme`: clearly learned, not solved. Starting from the `health_gathering` model, three runs of 600k steps scored 1433, 1664 and 1351 (game score, 100 episodes each; 1442, 1256 and 944 after the first 300k). The 1664 model was picked as the one to keep. For comparison, over 20 episodes: the starting model 659, random actions 325, doing nothing 284. Surviving to the time limit scores about 2100, and even the best model manages that in only 14 of 100 episodes.
-  - `defend_the_line`: ~200k+ steps, about 11 real kills per episode. **That is no better than holding down fire:** over the same 20 episodes, the saved model and a policy that only presses ATTACK got identical results (game score 10.7, 13.1 hits). It hasn't shown any aiming yet.
+  - `defend_the_line`: **now does more than hold down fire.** Three 300k-step runs with an entropy bonus and reward normalization (now this level's defaults) scored 19.43, 17.73 and 19.61 (game score, 100 episodes each) and land about twice as many hits as only pressing ATTACK. With the old settings, all three runs scored 10.58, exactly what only pressing ATTACK gets; random actions get 7.36. The 19.61 model was picked as the one to keep.
   - `deadly_corridor`: **the current model never shoots; it plays exactly like a policy that only runs forward.** An early unshaped baseline climbed `ep_rew_mean` from -88 to +151 over 950k steps. The reward-shaped follow-up farmed kill bonuses from monsters killing each other (see Known gotchas). With that fixed, a 301k-step retrain from random weights on 2026-12-11 (the baseline file is missing from this machine) still ended with 0 hits per episode. This may be what the rewards favour rather than failed training: see "Running past the enemies pays" below.
   - `simpler_basic` and `rocket_basic` have saved models that haven't been evaluated yet.
   - `basic_audio` (screen+sound observation) ran ~50k steps — enough to confirm OpenAL works on this machine, not enough to learn (unshaped score -208).
@@ -21,7 +21,7 @@ All 12 single-player scenarios and full-game levels are **implemented**; trainin
 
 Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `train.py doom_<MAP>`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
 
-`python watch_all.py --list` shows which levels currently have a model. The scores above are for models on the development machine: `models/latest/` isn't in git, so a fresh clone has nothing to watch until you train a level or import a model. A few older models are in `models/backups/`.
+`python watch_all.py --list` shows which levels currently have a model. The scores above are for models on the development machine: `models/latest/` isn't in git, so a fresh clone has nothing to watch until you train a level or import a model. No models are in git at all: share one with `export_model.py`.
 
 ### Reward shaping
 
@@ -41,7 +41,7 @@ Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_c
 | `game_reward_scale` | (knob, not a bonus) multiplies the game's own reward; 0 leaves only the bonuses | 1, or 0 for `health_gathering` and `health_gathering_supreme`: pay for staying alive taught the first one to stand still |
 | `exploration_cell_size` | (knob, not a bonus) size of an exploration grid cell in map units | 32 ≈ one Doom grid tile |
 
-Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every level accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`, `--health-pickup-bonus`, `--game-reward-scale`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), `--normalize-reward` (on by default only for `health_gathering` and `health_gathering_supreme`, `--no-normalize-reward` turns it off: scales rewards to a steady size for PPO while reported scores stay raw; a resumed model keeps whatever it was trained with), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
+Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every level accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`, `--health-pickup-bonus`, `--game-reward-scale`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), `--normalize-reward` (on by default only for `defend_the_line`, `health_gathering` and `health_gathering_supreme`, `--no-normalize-reward` turns it off: scales rewards to a steady size for PPO while reported scores stay raw; a resumed model keeps whatever it was trained with), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
 
 ### Policy architecture
 
@@ -205,6 +205,16 @@ python watch_all.py --levels basic,defend_the_line
 python watch_all.py --list                        # which levels have a model
 ```
 
+See how good each saved model is, next to doing nothing, holding one button and pressing random ones. A model that doesn't clearly beat those hasn't learned the level:
+
+```powershell
+python results.py                                  # show the table (instant)
+python results.py --measure defend_the_line,basic  # play 100 episodes per player and update it
+python results.py --measure all                    # every level except the full DOOM maps
+```
+
+Measuring starts the game, so don't do it while training. Scores are kept in `logs/scores.json`, and the table says so when a model has changed since it was measured.
+
 Export / import a trained model (what the UI buttons run):
 
 ```powershell
@@ -294,6 +304,9 @@ ablation.py                       Reward-shaping ablation harness: runs one
                                    unshaped eval score (models/ablation/,
                                    logs/ablation_history.jsonl - sandboxed
                                    away from real training state)
+results.py                        Table of each model's score next to simple
+                                   players (nothing, one button, random);
+                                   --measure plays the game to update it
 visualize_cnn_vision.py           "What the CNN sees" images (occlusion,
                                    saliency, deconvnet) for a trained model
 visualize_cnn_diagnostics.py      The Zeiler & Fergus techniques used by the
@@ -312,9 +325,11 @@ models/latest/                    The single actively-trained model per
 models/best/                      Best unshaped-eval model per scenario + its score
                                    (.json); created by the first evaluation
 models/backups/                   Timestamped copies of models replaced by an
-                                   import, plus a few manual copies
+                                   import, plus a few manual copies (gitignored)
 exports/                          Default destination for export_model.py
+                                   (gitignored)
 logs/tensorboard/                 TensorBoard logs (all scenarios side by side)
+logs/scores.json                  Measured scores shown by results.py
 logs/training_history.jsonl       One JSON line per completed run (recap) and per
                                    unshaped evaluation
 configs/                          Auto-generated per-process ZDoom ini files
@@ -384,13 +399,13 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 6 | **Game-variable HUD vector alongside pixels** — **built, not yet shown to help**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage). Next: compare it with the screen-only version of the same level | Stops the CNN having to learn to read on-screen numbers |
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Behavior-cloning warm start from human play** (ViZDoom `SPECTATOR` mode → supervised pretrain → PPO) | Skips the random-wandering phase; bridges supervised learning and RL |
-| 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), leaderboard from `training_history.jsonl` | Keeps many experiments comparable |
+| 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), ~~results table~~ (**done**: `results.py`) | Keeps many experiments comparable |
 | 10 | ~~**Fix multi-worker stalls**~~ — done with a 1 ms Windows timer; next, re-pick `N_ENVS` from a fresh benchmark | About 2.8x faster training on `basic` |
 | 11 | ~~**Fix the multi-worker startup freeze**~~ — **done**: engines launch one at a time, with a timeout and automatic restart | A multi-worker run could hang before its first step |
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
 | 13 | **Slim worker processes** (~535 MB each today) | Frees ~5 GB at 12 workers |
 
-1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; it learned to fire constantly (see Status). Suggested next moves: try what worked on `health_gathering` (`--ent-coef 0.01 --normalize-reward`) on `defend_the_line`, against its current settings, where the score comes from kills and 10.7 (only pressing ATTACK) is the number to beat. For `health_gathering_supreme`, the untested ideas are extra inputs (item 6) and a memory (item 4). Before retraining `deadly_corridor`, decide whether it should fight or just reach the end: the current rewards pay far more for running, and reward normalization doesn't change that.
+1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; it learned to fire constantly (see Status). Suggested next moves: try `--ent-coef 0.01 --normalize-reward` on the levels that haven't trained yet, against their current settings. It has now helped on both `health_gathering` and `defend_the_line`. For `health_gathering_supreme`, the untested ideas are extra inputs (item 6) and a memory (item 4). Before retraining `deadly_corridor`, decide whether it should fight or just reach the end: the current rewards pay far more for running, and reward normalization doesn't change that.
 
 ## Related workspace projects
 

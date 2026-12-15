@@ -1,8 +1,8 @@
 """Shared training helpers used by train.py, via train_common.run_training."""
 
 import json
-import os
-import time
+import math
+import statistics
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
@@ -11,28 +11,21 @@ import torch as th
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
 
+from model_io import replace_file
+
 
 def atomic_save(model, path: str | Path, attempts: int = 20, retry_delay: float = 0.25) -> None:
     """model.save(path), but path only ever holds a complete model.
 
     Writes to a temporary sibling, then renames it over path. SB3 writes the
     zip in place, so killing training mid-save (train_ui.py's Stop button is a
-    taskkill /F) used to destroy the scenario's only checkpoint. Windows
-    refuses the rename while another process (a watch script) has path open,
-    hence the retries; if they run out, PermissionError is raised and both
-    the old model and the temporary file are left intact."""
+    taskkill /F) used to destroy the scenario's only checkpoint. See
+    model_io.replace_file for what happens while the file is in use."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_name(f"{path.stem}.tmp.zip")
     model.save(tmp_path)
-    for attempt in range(attempts):
-        try:
-            os.replace(tmp_path, path)
-            return
-        except PermissionError:
-            if attempt == attempts - 1:
-                raise
-            time.sleep(retry_delay)
+    replace_file(tmp_path, path, attempts, retry_delay)
 
 
 class BestModelKeeper:
@@ -291,7 +284,12 @@ def evaluate_unshaped(
     finally:
         vec_env.close()
 
-    summary = {"mean_reward": sum(rewards) / len(rewards)}
+    summary = {
+        "mean_reward": sum(rewards) / len(rewards),
+        # How far the mean may be off by luck; differences under about two of
+        # these say little.
+        "std_error": statistics.stdev(rewards) / math.sqrt(len(rewards)) if len(rewards) > 1 else 0.0,
+    }
     for key, values in stat_totals.items():
         summary[key] = sum(values) / len(values)
     return summary

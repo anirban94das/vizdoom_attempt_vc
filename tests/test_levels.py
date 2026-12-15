@@ -53,6 +53,11 @@ class TrainCommandTest(unittest.TestCase):
         args = parse_args(["health_gathering", "--no-normalize-reward", "--ent-coef", "0"])
         self.assertEqual((args.normalize_reward, args.ent_coef), (False, 0.0))
 
+    def test_defend_the_line_keeps_its_bonuses(self):
+        args = parse_args(["defend_the_line"])
+        self.assertEqual((args.kill_reward_bonus, args.hit_reward_bonus), (20.0, 5.0))
+        self.assertEqual((args.ent_coef, args.normalize_reward), (0.01, True))
+
     def test_mistakes_are_refused(self):
         for argv in (["bsaic"], ["basic", "--skill", "2"], []):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):

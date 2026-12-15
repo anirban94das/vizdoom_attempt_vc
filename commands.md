@@ -120,6 +120,10 @@ python watch_all.py --episodes 3
 ## 7. Extras
 
 ```powershell
+# How good is each model, compared with doing nothing or holding one button?
+python results.py
+python results.py --measure basic    # play the game to update a level (not while training)
+
 # Save a trained model as one shareable file, or load one back
 # (the old model is backed up to models/backups/)
 python export_model.py basic --out exports/basic_v1.zip

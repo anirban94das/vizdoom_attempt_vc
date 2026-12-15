@@ -37,7 +37,7 @@ def main() -> int:
     except ScenarioMismatchError as exc:
         print(f"Import refused: {exc}", file=sys.stderr)
         return EXIT_MISMATCH
-    except (ValueError, FileNotFoundError) as exc:
+    except (ValueError, FileNotFoundError, PermissionError) as exc:
         print(f"Import failed: {exc}", file=sys.stderr)
         return 1
 

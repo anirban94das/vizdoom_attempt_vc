@@ -1,0 +1,92 @@
+{
+  "deadly_corridor": {
+    "model": {
+      "episodes": 20,
+      "hash": "9c8781b50916ce0b",
+      "note": "measured 2026-12-15, see CLAUDE.md",
+      "score": 1038.9
+    },
+    "simple": {
+      "MOVE_FORWARD": {
+        "episodes": 20,
+        "note": "measured 2026-12-15, see CLAUDE.md",
+        "score": 1038.9
+      },
+      "random": {
+        "episodes": 20,
+        "note": "measured 2026-12-15, see CLAUDE.md",
+        "score": -42.6
+      }
+    }
+  },
+  "defend_the_line": {
+    "model": {
+      "episodes": 100,
+      "hash": "1c6500fe42a089c6",
+      "note": "measured 2026-12-15, see CLAUDE.md",
+      "score": 10.58
+    },
+    "simple": {
+      "ATTACK": {
+        "episodes": 100,
+        "note": "measured 2026-12-15, see CLAUDE.md",
+        "score": 10.58
+      },
+      "nothing": {
+        "episodes": 100,
+        "note": "measured 2026-12-15, see CLAUDE.md",
+        "score": 1.68
+      },
+      "random": {
+        "episodes": 100,
+        "note": "measured 2026-12-15, see CLAUDE.md",
+        "score": 7.36
+      }
+    }
+  },
+  "health_gathering": {
+    "model": {
+      "episodes": 20,
+      "hash": "181011ec69a0f2bf",
+      "note": "measured 2026-12-15, see CLAUDE.md",
+      "score": 2100.0
+    },
+    "simple": {
+      "nothing": {
+        "episodes": 20,
+        "note": "measured 2026-12-15, see CLAUDE.md",
+        "score": 284.0
+      },
+      "random": {
+        "episodes": 20,
+        "note": "measured 2026-12-15, see CLAUDE.md",
+        "score": 388.0
+      }
+    }
+  },
+  "health_gathering_supreme": {
+    "model": {
+      "episodes": 100,
+      "hash": "270a6055c05738b2",
+      "note": "measured 2026-12-15, see CLAUDE.md",
+      "score": 1664.0
+    },
+    "simple": {
+      "MOVE_FORWARD": {
+        "episodes": 20,
+        "note": "measured 2026-12-15, see CLAUDE.md",
+        "score": 301.6
+      },
+      "nothing": {
+        "episodes": 20,
+        "note": "measured 2026-12-15, see CLAUDE.md",
+        "score": 284.0
+      },
+      "random": {
+        "episodes": 20,
+        "note": "measured 2026-12-15, see CLAUDE.md",
+        "score": 324.95
+      }
+    }
+  }
+}
