@@ -35,7 +35,7 @@ not your global install. If PowerShell refuses with "running scripts is disabled
 ```powershell
 python train_ui.py
 ```
-This opens a window where you pick a level, edit the reward-shaping values and click
+This opens a window where you pick one of 14 levels, edit the reward-shaping values and click
 buttons to start or stop training, watch the agent, visualize the model, or export and
 import models. Behind each button it runs the same scripts listed below.
 
@@ -65,6 +65,10 @@ python train.py health_gathering
 The levels are `basic`, `simpler_basic`, `rocket_basic`, `basic_audio`, `deadly_corridor`,
 `defend_the_center`, `defend_the_line`, `health_gathering`, `health_gathering_supreme`,
 `my_way_home`, `predict_position` and `take_cover`.
+
+Before training `rocket_basic`, move `models/latest/ppo_rocket_basic.zip` away if you
+have one from before 2026-12-16: it's a copy of the `simpler_basic` model, and training would
+continue from it.
 
 `deadly_corridor` and `health_gathering_supreme` start from another trained model when
 they have no model of their own. If that file is missing, they stop with an error. Add
@@ -126,7 +130,7 @@ python watch_all.py --episodes 3
 ## 7. Extras
 
 ```powershell
-# How good is each model, compared with doing nothing or holding one button?
+# How good is each model, compared with doing nothing, holding one button or random play?
 python results.py
 python results.py --measure basic    # play the game to update a level (not while training)
 

@@ -27,12 +27,12 @@ This came up early in the project and was deliberately ruled out: ViZDoom needs 
 
 Every single-player ViZDoom training scenario is implemented, each with its own model:
 
-- **Trained and working:** `basic` (one room, one monster — proved the pipeline) and `health_gathering` (grab medkits, survive an acid floor — it now gets the maximum score).
+- **Trained and working:** `basic` (one room, one monster — it scores about 88, while mashing random buttons scores about -60) and `health_gathering` (grab medkits, survive an acid floor — it now gets the maximum score).
 - **Trained, and past its one trick:** `defend_the_line` (stand your ground and shoot what comes at you). The first agent only ever held down the fire button and got about 11 kills per round. With two of the changes that helped `health_gathering` (staying curious and shrinking the numbers), three fresh agents learned to turn as well and got about 19 to 21 kills. Those settings are now the default, and the best of the three is the saved agent.
 - **Trained, but it never shoots:** `deadly_corridor` (corridor full of enemies; its sparse built-in reward is augmented with **reward shaping** — bonus reward for hits, kills, exploring new ground, picking up weapons). First it learned to cheat (see "A lesson in reward hacking" below). With the cheat fixed, a second try from scratch still never fired: it just runs forward, which turns out to pay very well.
-- **Barely trained, and no better than simple play yet:** `simpler_basic` and `basic_audio` (the network gets *sound* as well as pixels — it only had a short ~50k-step run, which proved the sound part works on this PC but was too short to learn anything).
+- **Barely trained, and no better than simple play yet:** `simpler_basic` and `basic_audio` (the network gets *sound* as well as pixels — it only had a short ~50k-step run, which proved the sound part works on this PC but was too short to learn anything). `rocket_basic` hasn't really been trained at all.
 - **Learning, not finished:** `health_gathering_supreme` (the same medkit hunt in a harder maze). After twice the usual training, three runs averaged about 1,350 to 1,660, and the best one was picked to keep. Standing still scores 284, the agent from the easier level scores 659 here without extra practice, and surviving to the time limit scores about 2,100. Even the best agent only manages that in 14 of 100 games: it keeps moving, but often runs out of health before it finds the next medkit.
-- **Implemented, still to be trained:** `defend_the_center` (stand your ground, turn and shoot), `my_way_home` (find your way out of a maze), `predict_position` (lead a moving target with one rocket), and `take_cover` (pure dodging).
+- **Implemented, no saved agent yet:** `defend_the_center` (stand your ground, turn and shoot), `my_way_home` (find your way out of a maze), `predict_position` (lead a moving target with one rocket), and `take_cover` (pure dodging).
 - **Actual DOOM levels (also still to be trained):** `train.py doom_E1M1` (or any map up to `E4M9` / `MAP32`) trains on real game maps. Out of the box it uses Freedoom (free, bundled with vizdoom); if you own DOOM/DOOM II, drop `doom.wad`/`doom2.wad` into `wads/` and they're used automatically.
 
 Reward shaping is per-level: each level's entry in `levels.py` turns on only the bonuses that match its objective (e.g. exploration bonus for the maze levels, pay only for medkits in the two `health_gathering` levels, nothing at all for `basic`). Every knob is editable in the UI or via CLI flags.
@@ -73,7 +73,7 @@ Easiest path — a small desktop UI:
 ```powershell
 .venv\Scripts\python.exe train_ui.py
 ```
-Pick any of the 14 levels, tweak reward-bonus values if you want, hit Start Training / Watch Agent. More buttons:
+Pick any of the 14 levels, tweak reward-bonus values if you want, hit Start Training / Watch Agent. Watching shows a large, smooth picture. The agent itself still sees only its own tiny one, so it plays exactly the same. More buttons:
 
 - **Watch All...** — a "highlight reel": tick the levels you want (only ones with a trained model can be picked), say how many rounds each, and it plays them one after another in a game window, writing a one-line score for every round into the log. **Next Level** skips ahead, **Stop Watching** ends it. Fine to run while something is training.
 - **Auto-Train...** — same idea for training: tick some levels and it trains them one after another while you're away.
@@ -91,6 +91,7 @@ python train.py doom_E1M1                 # a real DOOM level
 python watch.py basic                     # separate terminal, see it actually play, live
 python watch_all.py --episodes 3          # watch every trained level, 3 rounds each, with a score table at the end
 tensorboard --logdir logs/tensorboard     # reward/loss curves over time
+python results.py                         # is each agent better than mashing buttons?
 python export_model.py basic              # / import_model.py <file> --scenario basic
 python ablation.py --scenario basic --timesteps 20000   # see "Future enhancements" #1/#2 below
 ```
@@ -106,6 +107,7 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 - `ablation.py` — runs one level several times from scratch with different bonus settings and prints a table comparing them, using the "fair scorecard" from Future enhancement #1 below (already built)
 - `train_ui.py`'s "Visualize Model" button draws a picture of the network's architecture (layers/shapes) straight from the trained model, not part of training itself
 - `visualize_cnn_vision.py` — makes pictures of which parts of the screen the network pays attention to (see "What the CNN sees" in `README.md`)
+- `results.py` — a table comparing each agent with players that have no skill at all
 - `tests/` — automatic checks for the training code: `python -m unittest discover -s tests -t .`
 - `models/latest/` — the one live model file per level (not included when you download the project from GitHub, so train a level or import a model first); `models/best/` — the best-scoring one so far; `models/backups/` — what Import replaced; `exports/` — default Export destination
 - `wads/` — where to put `doom.wad` / `doom2.wad` if you own them (Freedoom is the built-in fallback)
@@ -113,7 +115,7 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 
 ## What's next on the roadmap
 
-Everything is implemented; most of it hasn't *trained* yet. For `deadly_corridor` we first need to decide whether it should fight or just reach the end. The two changes that helped both `health_gathering` and `defend_the_line` (staying curious and shrinking the numbers) are worth trying everywhere else. The plan is to run each remaining scenario end-to-end (roughly easiest-first: `my_way_home` → `take_cover` → `predict_position`, plus `defend_the_center` and the basic variants) and confirm the reward curve trends upward, tuning each level's reward-shaping defaults as results come in. Then the big one: full DOOM levels (`E1M1` onward), which is also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
+Everything is implemented; most of it hasn't *trained* yet. For `deadly_corridor` we first need to decide whether it should fight or just reach the end. The two changes that helped both `health_gathering` and `defend_the_line` (staying curious and shrinking the numbers) are worth trying everywhere else. The plan is to run each remaining scenario end-to-end (roughly easiest-first: `my_way_home` → `take_cover` → `predict_position`, plus `defend_the_center` and the basic variants) and check with `python results.py` that each agent beats simple play, tuning each level's reward-shaping defaults as results come in. Then the big one: full DOOM levels (`E1M1` onward), which is also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
 
 ## Future enhancements (ideas on the shelf)
 

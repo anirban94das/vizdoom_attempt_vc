@@ -112,7 +112,7 @@ With the same seed and model, the captured frame is reproducible. Verified 2026-
 
 The generated images are in `docs/cnn_vision/<level>/` and explained in `README.md` → "What the CNN sees". In short:
 - **basic:** the decision to move depends on the monster's position.
-- **defend_the_line:** ATTACK depends on the band where enemies stand.
+- **defend_the_line** (the earlier model that only fired, not the one retrained on 2026-12-16)**:** ATTACK depends on the band where enemies stand.
 - **The collapsed deadly_corridor model:** outputs MOVE_FORWARD with P=1.000, and hiding any part of the frame barely changes it. The prediction above (that it would look at walls instead of enemies) turned out to be an understatement: it barely looks at anything. (This is the ~2M-step model from before the 2026-12-11 retrain, which also ended up never shooting.)
 
 ---
