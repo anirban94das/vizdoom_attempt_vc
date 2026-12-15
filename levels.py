@@ -291,19 +291,26 @@ ALL_LEVELS = [
     ),
     # Same task and buttons as health_gathering on a harder map, so train that one
     # first. Exploration is off because it could reward wandering on acid over
-    # surviving; try it if the agent circles its starting area.
+    # surviving; try it if the agent circles its starting area. Same settings as
+    # health_gathering. Unshaped means over 100 episodes (seeds 0-2, 2026-12-15,
+    # from the 2100 health_gathering model): 1442, 1256, 944 after 300k steps and
+    # 1433, 1664, 1351 after 600k. Standing still 284, random 325 (20 episodes).
+    # The older settings (health_change_bonus only) were never run here.
     Level(
         name="Health Gathering Supreme",
         key="health_gathering_supreme",
         env_id="VizdoomHealthGatheringSupreme-v1",
         timesteps=300_000,
         rewards={
-            "health_change_bonus": 1.0,
+            "game_reward_scale": 0.0,
+            "health_pickup_bonus": 1.0,
         },
+        ent_coef=0.01,
+        normalize_reward=True,
         warm_start="models/latest/ppo_health_gathering.zip",
         description=(
             "Same objective as Health Gathering, but on a maze layout - medkits must be actively "
-            "found, not just steered toward. Warm-starts from the plain Health Gathering model, "
+            "found, not just steered toward. Training pays only for medkits. Warm-starts from the plain Health Gathering model, "
             "so train that first."
         ),
     ),

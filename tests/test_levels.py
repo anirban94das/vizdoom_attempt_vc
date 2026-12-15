@@ -44,10 +44,12 @@ class TrainCommandTest(unittest.TestCase):
         self.assertEqual((args.exploration_cell_size, args.ent_coef, args.skill), (32.0, 0.01, 5))
 
     def test_health_gathering_pays_only_for_medkits(self):
-        args = parse_args(["health_gathering"])
-        self.assertEqual((args.game_reward_scale, args.health_change_bonus), (0.0, 0.0))
-        self.assertEqual((args.health_pickup_bonus, args.ent_coef), (1.0, 0.01))
-        self.assertTrue(args.normalize_reward)
+        for level in ("health_gathering", "health_gathering_supreme"):
+            with self.subTest(level):
+                args = parse_args([level])
+                self.assertEqual((args.game_reward_scale, args.health_change_bonus), (0.0, 0.0))
+                self.assertEqual((args.health_pickup_bonus, args.ent_coef), (1.0, 0.01))
+                self.assertTrue(args.normalize_reward)
         args = parse_args(["health_gathering", "--no-normalize-reward", "--ent-coef", "0"])
         self.assertEqual((args.normalize_reward, args.ent_coef), (False, 0.0))
 
