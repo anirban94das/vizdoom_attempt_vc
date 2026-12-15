@@ -49,7 +49,9 @@ the one monster. It runs 12 game copies in parallel and trains for 100k steps. I
 saves to `models/latest/ppo_basic.zip` about every 10k steps.
 
 - **It resumes automatically.** If that model file already exists, training continues
-  from it and adds another 100k steps. To start over, delete the file first.
+  from it and adds another 100k steps. To start over, move or delete the file first.
+- **The best model is kept too.** Every 50k steps the agent is scored without bonus
+  rewards, and the best one so far is saved in `models/best/` (see section 7 to restore it).
 - **Run only one training script at a time.** Each one starts 12 worker processes, and
   two at once fight over the 8 CPU cores.
 - If nothing happens for about a minute after the game engines start, the run has hit
@@ -61,6 +63,13 @@ python scenarios/train_defend_the_line.py
 python scenarios/train_deadly_corridor.py
 python scenarios/train_health_gathering.py
 # ...and so on: one train_*.py for each scenario in scenarios/
+```
+`deadly_corridor` and `health_gathering_supreme` start from another trained model when
+they have no model of their own. If that file is missing, they stop with an error. Add
+`--no-warm-start` to train from scratch instead. The saved `deadly_corridor` model never
+shoots, so move it out of `models/latest/` before retraining:
+```powershell
+python scenarios/train_deadly_corridor.py --no-warm-start
 ```
 
 Full DOOM levels use one script with the map as a parameter:
@@ -112,6 +121,9 @@ python scenarios/watch_all.py --episodes 3
 python export_model.py basic --out exports/basic_v1.zip
 python import_model.py exports/basic_v1.zip --scenario basic
 
+# Go back to the best-scoring model if later training made the agent worse
+python import_model.py models/best/ppo_basic.zip --scenario basic
+
 # See which parts of the screen the CNN pays attention to
 # (writes images to docs/cnn_vision/<scenario>/)
 python visualize_cnn_vision.py --scenario basic --warmup-steps 4
@@ -119,6 +131,9 @@ python visualize_cnn_vision.py --scenario basic --warmup-steps 4
 # Compare reward-shaping settings with short training runs from scratch
 # (never touches models/latest/)
 python ablation.py --scenario deadly_corridor --timesteps 20000
+
+# Run the tests
+python -m unittest discover -s tests -t .
 ```
 
 CLAUDE.md and README.md have the full details for each script.

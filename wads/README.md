@@ -25,3 +25,4 @@ sees from then on — for DOOM vs Freedoom the map slot names match but the
 actual level geometry differs, so expect a reward dip after a swap.
 
 These files are commercial game data — don't commit them to the repo.
+`.gitignore` doesn't cover them, so watch out for `git add .`.

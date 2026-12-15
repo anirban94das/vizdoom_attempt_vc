@@ -13,13 +13,14 @@ All 12 single-player scenarios and full-game levels are **implemented**; trainin
 - **Trained and performing well:** `basic` (single room, one monster).
 - **Trained, with caveats:**
   - `defend_the_line`: ~200k+ steps, about 11 real kills per episode. It shoots, but its score plateaued after ~100k steps and it still dies every episode.
-  - `deadly_corridor`: the baseline run climbed `ep_rew_mean` from -88 to +151 over 950k steps. The reward-shaped follow-up, however, learned to **never shoot** — it farmed kill bonuses from monsters killing each other (see Known gotchas). The bonus is fixed; that model still needs retraining from the baseline.
+  - `deadly_corridor`: **collapsed twice; the current model never shoots.** An early unshaped baseline climbed `ep_rew_mean` from -88 to +151 over 950k steps. The reward-shaped follow-up learned to farm kill bonuses from monsters killing each other (see Known gotchas). That bonus is fixed, but a 301k-step retrain on 2026-12-11 collapsed again, ending with 0 hits per episode. It had started from random weights, because the baseline file is missing from this machine.
   - `simpler_basic` and `rocket_basic` have saved models that haven't been evaluated yet.
   - `basic_audio` (screen+sound observation) ran ~50k steps — enough to confirm OpenAL works on this machine, not enough to learn (unshaped score -208).
-- **Implemented, not yet trained:** `defend_the_center`, `health_gathering`, `health_gathering_supreme`, `my_way_home`, `predict_position`, `take_cover`.
+- **Implemented, not yet trained:** `defend_the_center`, `health_gathering`, `health_gathering_supreme`, `my_way_home`, `predict_position`, `take_cover`, and all full DOOM / DOOM II levels.
+
+Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `scenarios/train_doom_level.py --map`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
 
 `python scenarios/watch_all.py --list` shows which levels currently have a model.
-- **Full DOOM / DOOM II levels:** any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `scenarios/train_doom_level.py --map`. Works out of the box with the Freedoom WADs bundled with `vizdoom`; auto-detects a real `doom.wad`/`doom2.wad` dropped into `wads/` (see `wads/README.md`) if you own the games.
 
 ### Reward shaping
 
@@ -37,13 +38,11 @@ Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_c
 | `armor_change_bonus` | Net `ARMOR` delta per step | 0.5 (full levels) |
 | `exploration_cell_size` | (knob, not a bonus) size of an exploration grid cell in map units | 32 ≈ one Doom grid tile |
 
-Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every train script accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`), plus PPO stability guards `--ent-coef` / `--target-kl`, and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
+Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every train script accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
 
 ### Policy architecture
 
 `train_ui.py`'s **Visualize Model** button renders the selected scenario's actual saved `CnnPolicy` actor branch (not a diagram of the code) via `visualtorch` — NatureCNN feature extractor feeding into PPO's action head, output written to the gitignored `viz_renders/`. The action count varies per scenario (4 for `basic`, 8 for `deadly_corridor`, 20 for full levels); the CNN trunk is the same. (`basic_audio` is the one exception to the pure-CNN setup — its policy is SB3's `MultiInputPolicy` over a screen+audio dict.)
-
-The more general Zeiler & Fergus (2014) style CNN-diagnostics toolkit (deconvnet reconstruction, occlusion sensitivity, saliency/guided backprop) that used to live in this repo now lives in a separate, standalone NN-visualization project — it wasn't DOOM-specific enough to keep here.
 
 ### What the CNN sees
 
@@ -62,7 +61,7 @@ How to read them:
 <img src="docs/cnn_vision/defend_the_line/occlusion.png" width="720">
 <img src="docs/cnn_vision/defend_the_line/saliency_action.png" width="480">
 
-**deadly_corridor (the collapsed model)** — two enemies are right in front of it, and the agent still picks MOVE_FORWARD with P=1.000. Hiding any part of the frame barely changes that: the largest drop is 0.18, at one small spot next to an enemy. The other actions' panels are around 1e-11, which is numerical noise drawn at an autoscaled colour range. The policy is saturated: it no longer responds to what's on screen. That's the reward hack described under Known gotchas, as a picture (and why this model needs retraining, not more training).
+**deadly_corridor (the collapsed model)** — two enemies are right in front of it, and the agent still picks MOVE_FORWARD with P=1.000. Hiding any part of the frame barely changes that: the largest drop is 0.18, at one small spot next to an enemy. The other actions' panels are around 1e-11, which is numerical noise drawn at an autoscaled colour range. The policy is saturated: it no longer responds to what's on screen. That's the reward hack described under Known gotchas, as a picture. (These images show the earlier ~2M-step model, not the 2026-12-11 retrain that replaced it in `models/latest/`.)
 
 <img src="docs/cnn_vision/deadly_corridor/occlusion.png" width="720">
 <img src="docs/cnn_vision/deadly_corridor/saliency_action.png" width="480">
@@ -89,8 +88,8 @@ The techniques are implemented in `visualize_cnn_diagnostics.py`. `visualize_cnn
 Requires a project-local virtual environment (do not use a global Python install for this).
 
 ```powershell
-# Windows cmd
-setup_env.bat
+# Windows (PowerShell or cmd)
+.\setup_env.bat
 ```
 ```bash
 # Git Bash / WSL / any POSIX shell
@@ -100,7 +99,7 @@ setup_env.bat
 Both scripts resolve a Python 3.14 interpreter via the `py` launcher, create `.venv`, and `pip install -r requirements.txt` (which pins `torch==2.12.1+cu130` via `--extra-index-url`, plus `vizdoom`, `gymnasium`, `stable-baselines3`, `tensorboard`, `matplotlib`, and `visualtorch`) — re-runs skip the reinstall if `requirements.txt` hasn't changed since the last successful install. If both scripts break, fall back to manual setup:
 
 ```powershell
-python -m venv .venv
+py -3.14 -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
@@ -121,7 +120,6 @@ Beyond Start/Stop Training and Watch Agent:
 
 - **Watch All...** opens a checklist of the levels that have a trained model (all ticked by default; untrained levels are greyed out) and an "Episodes per level" field (default 3). It then plays each level in turn in its own window, printing a one-line score per episode to the log. **Next Level** skips ahead; **Stop Watching** ends the playlist. It only uses the watch slot, so it can run while training.
 - **Auto-Train...** trains a checklist of levels back-to-back, one at a time, each with its own default reward shaping.
-
 - **Run Ablation** / **Stop Ablation** (with a "Timesteps per knob-set" field, default 20000) runs `ablation.py`'s default `no_shaping` vs. `scenario_defaults` comparison for the selected level and prints the table to the log. Shares the Start Training / Stop slot — it also spawns `N_ENVS` `SubprocVecEnv` workers, so it can't run alongside a real training run (or another ablation run) from this window. Stop Ablation only enables during an ablation run (the top-row Stop button works for either).
 - **Visualize Model** renders the selected level's saved policy architecture as a PNG and shows it inline next to the log.
 - **Export Model** saves the selected level's current model to a file of your choosing — a normal SB3 `.zip` with scenario/timestamp/version metadata embedded, still directly loadable with `PPO.load`.
@@ -129,20 +127,29 @@ Beyond Start/Stop Training and Watch Agent:
 
 ### Training recap
 
-Every training run (CLI or via `train_ui.py`) ends with a printed recap comparing the first ~20 episodes of that run against the last ~20 — reward, kills, credited kills, hits, damage, cells explored, weapons picked up — e.g. (`kills` is the game's raw tally, including monsters killed by other monsters; `credited_kills` counts only kills the agent caused):
+Every training run that finishes (CLI or via `train_ui.py`) ends with a printed recap: averages over the whole run, then the first ~20 episodes against the last ~20 — reward, kills, credited kills, hits, damage, cells explored, weapons picked up — e.g. (`kills` is the game's raw tally, including monsters killed by other monsters; `credited_kills` counts only kills the agent caused):
 
 ```
-[recap] ppo_basic - 94 episodes this run (first 20 vs last 20, 4096 cumulative timesteps):
-  reward            :  -151.85 ->  -156.55
-  kills             :     0.55 ->     0.60
-  hits              :     0.55 ->     0.60
-  cells_explored    :     5.50 ->     5.15
-  weapons_picked_up :     0.00 ->     0.00
+[recap] ppo_deadly_corridor_shaped - 19400 episodes this run (301056 cumulative timesteps):
+  overall averages (this run):
+    reward            :   145.34
+    ...
+  trend (first 20 vs last 20 episodes):
+    reward            :   -87.92 ->   219.34
+    kills             :     0.10 ->     0.25
+    credited_kills    :     0.10 ->     0.00
+    hits              :     0.10 ->     0.00
+    damage_dealt      :     1.50 ->     0.00
+    damage_taken      :   110.70 ->   108.30
+    cells_explored    :     3.60 ->    10.90
+    weapons_picked_up :     0.00 ->     0.00
 ```
 
-The same line is appended as JSON to `logs/training_history.jsonl`, so past runs' recaps accumulate over time instead of only being visible in that run's console output. Stats are tracked for every scenario regardless of whether its reward-shaping bonuses are on (`envs/common.py`'s `EpisodeStatsWrapper`).
+This real example shows why the recap matters: reward went up while hits fell to zero, so the agent got better at scoring and stopped shooting.
 
-Every run also gets a second, more trustworthy signal for free: every 50k timesteps, `training_utils.UnshapedEvalCallback` plays 5 deterministic episodes with every reward-shaping bonus forced to 0.0 and logs the result (`eval/mean_reward_unshaped` + per-stat) to TensorBoard and as `"kind": "unshaped_eval"` lines in the same `training_history.jsonl` — unlike `ep_rew_mean`, this number only moves when in-game behavior actually changes, not when you tweak a bonus. See "Reward-shaping ablation" below for what uses it.
+The same numbers are appended as one JSON line to `logs/training_history.jsonl`, so past runs' recaps accumulate over time instead of only being visible in that run's console output. Stats are tracked for every scenario regardless of whether its reward-shaping bonuses are on (`envs/common.py`'s `EpisodeStatsWrapper`).
+
+Every run also gets a second, more trustworthy signal for free: every 50k timesteps, `training_utils.UnshapedEvalCallback` plays 5 deterministic episodes with every reward-shaping bonus forced to 0.0 and logs the result (`eval/mean_reward_unshaped` + per-stat) to TensorBoard and as `"kind": "unshaped_eval"` lines in the same `training_history.jsonl` — unlike `ep_rew_mean`, tweaking a bonus doesn't move this number by itself (though it is noisy, see Known gotchas). The best-scoring model so far is also kept in `models/best/`. See "Reward-shaping ablation" below for what uses it.
 
 ### Command line
 
@@ -206,11 +213,17 @@ python ablation.py --scenario health_gathering --knobs my_knobsets.json
 
 Without `--knobs`, it compares `no_shaping` (every bonus off) against `scenario_defaults` (that scenario's own defaults) and prints a comparison table.
 
+Run the tests (CPU only; one test starts a single ViZDoom engine):
+
+```powershell
+python -m unittest discover -s tests -t .
+```
+
 ### Auto-resume
 
-Each `scenarios/train_*.py` checks for that scenario's single fixed model file under `models/latest/` on startup and resumes from it with `PPO.load` if present, otherwise starts fresh (or from a configured warm-start — see below). There are no step-numbered checkpoints to manage — `training_utils.OverwriteCheckpointCallback` saves to that same fixed path roughly every 10k timesteps, replacing it atomically (written to a temporary file, then renamed), so exactly one file per scenario exists there, it's always current, and stopping mid-save can't corrupt it. The learning rate anneals afresh over each run, resumed or not. Separately, the model with the best unshaped eval score so far is kept at `models/best/<same name>.zip`; to go back to it after a collapse, run e.g. `python import_model.py models/best/ppo_basic.zip --scenario basic`. To force a from-scratch run, delete that scenario's file under `models/latest/` first. An imported model replaces that same file, so training and watching pick it up automatically.
+Each `scenarios/train_*.py` checks for that scenario's single fixed model file under `models/latest/` on startup and resumes from it with `PPO.load` if present, otherwise starts fresh (or from a configured warm-start — see below). There are no step-numbered checkpoints to manage — `training_utils.OverwriteCheckpointCallback` saves to that same fixed path roughly every 10k timesteps, replacing it atomically (written to a temporary file, then renamed), so exactly one file per scenario exists there, it's always current, and stopping mid-save can't corrupt it. The learning rate anneals afresh over each run, resumed or not. Separately, the model with the best unshaped eval score so far is kept at `models/best/<same name>.zip`; to go back to it after a collapse, run e.g. `python import_model.py models/best/ppo_basic.zip --scenario basic`. The first evaluation comes after ~50k steps, so a level has no best model until it has trained that long with the current code (none do yet). To force a from-scratch run, delete that scenario's file under `models/latest/` first. An imported model replaces that same file, so training and watching pick it up automatically.
 
-Warm starts (used only when no checkpoint exists yet): `scenarios/train_deadly_corridor.py` starts from `models/ppo_deadly_corridor.zip` (its pre-shaping baseline run — it trains under the `ppo_deadly_corridor_shaped` identity since the reward function changed); `scenarios/train_health_gathering_supreme.py` starts from `models/latest/ppo_health_gathering.zip` (same task, harder maze). If that file is missing the script stops with an error instead of silently starting from random weights; pass `--no-warm-start` to train from scratch on purpose. (The `deadly_corridor` baseline file is currently missing from this machine.) Both carry weights over but reset the timestep/TensorBoard counter — expect a jump/dip in the reward curve at the handoff.
+Warm starts (used only when no checkpoint exists yet): `scenarios/train_deadly_corridor.py` starts from `models/ppo_deadly_corridor.zip` (its pre-shaping baseline run — it trains under the `ppo_deadly_corridor_shaped` identity since the reward function changed); `scenarios/train_health_gathering_supreme.py` starts from `models/latest/ppo_health_gathering.zip` (same task, harder maze). If that file is missing the script stops with an error instead of silently starting from random weights; pass `--no-warm-start` to train from scratch on purpose. (The `deadly_corridor` baseline file is currently missing from this machine, so a restart there needs `--no-warm-start`.) Both carry weights over but reset the timestep/TensorBoard counter — expect a jump/dip in the reward curve at the handoff.
 
 ## Project structure
 
@@ -233,7 +246,8 @@ envs/doom_level_env.py            Full DOOM/DOOM II levels: picks the env id
                                    Discrete actions
 train_common.py                   Shared runner: reward-flag parser, vec-env +
                                    callbacks + auto-resume/warm-start/fresh
-                                   logic (run_training), watch loop (run_watch)
+                                   logic (run_training), learning-rate schedule,
+                                   watch loop (run_watch)
 scenarios/                        Per-scenario entry points (run from the repo
                                    root: python scenarios/train_basic.py)
 scenarios/_bootstrap.py           sys.path shim so the moved scripts still
@@ -264,8 +278,10 @@ training_utils.py                 OverwriteCheckpointCallback (single-file
                                    (start-vs-end-of-run behavior recap) +
                                    UnshapedEvalCallback / evaluate_unshaped
                                    (periodic all-bonuses-off eval score) ->
-                                   both append to logs/training_history.jsonl
-tests/                            python -m unittest discover -s tests -t .
+                                   both append to logs/training_history.jsonl.
+                                   Also atomic_save + BestModelKeeper (models/best/)
+tests/                            Tests for learning rate on resume, timeouts,
+                                   warm starts, safe saves and best-model keeping
 ablation.py                       Reward-shaping ablation harness: runs one
                                    scenario from scratch per named knob set,
                                    short fixed-seed budget, compares on the
@@ -287,34 +303,38 @@ wads/                             Drop doom.wad / doom2.wad here to train on
 models/latest/                    The single actively-trained model per
                                    scenario — what auto-resume, watching, and
                                    export read, and what import writes
+models/best/                      Best unshaped-eval model per scenario + its score
+                                   (.json); created by the first evaluation
 models/backups/                   Timestamped copies of models replaced by an
-                                   import
+                                   import, plus a few manual copies
 exports/                          Default destination for export_model.py
-models/checkpoints/               Leftover step-numbered checkpoints from
-                                   before the single-file scheme; unused
 logs/tensorboard/                 TensorBoard logs (all scenarios side by side)
-logs/training_history.jsonl       One JSON recap line per completed run
+logs/training_history.jsonl       One JSON line per completed run (recap) and per
+                                   unshaped evaluation
 configs/                          Auto-generated per-process ZDoom ini files
                                    (gitignored; safe to delete when idle)
 ```
 
 ## Performance notes
 
-- Envs run via `SubprocVecEnv` (one ViZDoom instance per OS process) rather than the sequential `DummyVecEnv` default — ViZDoom's engine step is CPU-bound (software rendering), so this is what actually parallelizes across cores. `N_ENVS = 12` (in `train_common.py`) on this machine's 8-core/16-thread CPU — throughput is capped more by physical cores than logical ones, and 14 hit a startup race.
+- Envs run via `SubprocVecEnv` (one ViZDoom instance per OS process) rather than the sequential `DummyVecEnv` default — ViZDoom's engine step is CPU-bound (software rendering), so this is meant to parallelize it across cores (in practice it usually stalls today; see Known gotchas). `N_ENVS = 12` (in `train_common.py`) on this machine's 8-core/16-thread CPU — throughput is capped more by physical cores than logical ones, and 14 hit a startup race.
 - **Never run two training scripts at the same time** — each spawns its own `N_ENVS` `SubprocVecEnv` workers, and running two oversubscribes this machine's 8 physical cores.
 - `frame_skip=4` — the policy acts once every 4 engine ticks rather than every tick, matching standard Atari/ViZDoom RL practice.
 - Native render resolution is forced down to `RES_160X120` since the pipeline resizes to 84x84 anyway — no reason to make the software rasterizer draw 4x more pixels per step across every parallel worker.
 - Frame-stacking happens at the vec-env level (`VecFrameStack` wrapping the already-parallel `SubprocVecEnv`), not per-env. Each worker ships one new `(84,84,1)` frame across its process pipe per step instead of a full `(84,84,4)` stack — a 4x cut in inter-process payload. (`basic_audio` skips stacking entirely; its audio buffer already spans the frame_skip window.)
 - Training envs render headless (`render_mode=None`) for speed; use `scenarios/watch_agent*.py` (or the UI's Watch Agent button) separately to see gameplay without slowing training down — it's a single-process `DummyVecEnv`, so it can run alongside a training run.
 
-## Known gotchas (already handled, documented so they don't get "fixed" twice)
+## Known gotchas (handled unless marked unfixed; documented so they don't get "fixed" twice)
 
 - **`viz_instance_id is write protected`** — happens when multiple `SubprocVecEnv` workers launch simultaneously and all default to the same `_vizdoom.ini` in the working directory; they race on a ZDoom cvar used for shared-memory IPC naming. Fixed by giving each worker process a unique `doom_config_path` (`configs/vizdoom_<pid>.ini`) in `envs/common.py`.
 - **`gymnasium.wrappers.ResizeObservation` silently drops a size-1 channel dim.** It *declares* an output shape of `(84, 84, 1)` but internally calls `cv2.resize`, which returns `(84, 84)` for single-channel input — the declared and actual shapes disagree, and this breaks `VecFrameStack` downstream. Fixed by resizing the plain 2D grayscale image (`keep_dim=False`), then explicitly restoring the channel dim with `ReshapeObservation(env, (84, 84, 1))`.
 - **Some scenario cfgs declare `screen_format = GRAY8`** (`rocket_basic`, `simpler_basic`), which arrives single-channel and would crash the grayscale step. `envs/common.py` forces `RGB24` at `gym.make` time for every scenario (a no-op for the rest).
 - **The full-game cfgs enable ViZDoom's audio buffer**, which requires a working OpenAL device and fails at `DoomGame.init()` without one. `envs/doom_level_env.py` disables audio (and automap) buffers; only `basic_audio` keeps audio on, intentionally.
-- **Known, unfixed (2026-12-14): training is slower than it should be and can freeze at startup.** Adding parallel workers currently makes each one *slower* (a benchmark measured 911 → 196 → 89 steps/s at 1 / 2 / 4 workers), and a run can occasionally hang before its first step with every worker idle. If a training run shows no progress within about a minute, stop it and relaunch. The unshaped eval score is also not seeded yet, so expect it to swing by ~100 points between evaluations on short runs. See `CLAUDE.md` → "Open issues".
+- **Known, unfixed (updated 2026-12-15): training is slower than it should be and can freeze at startup.** With several workers, steps usually stall for tens of milliseconds while the CPU sits mostly idle: the latest benchmark ran at roughly 200-290 / 95-115 / 130-180 steps/s with 2 / 4 / 8 workers, against ~1,300-1,400 for a single in-process env. One 8-worker run did reach 3,094 steps/s, so parallel speed-ups are possible. The cause is unknown; Windows power throttling has been ruled out as the main one. Separately, a run can hang before its first step because one worker gets stuck launching its game engine (`game.init()`); this happened in 2 of 8 benchmark launches at 4 workers. If a training run shows no progress within about a minute, stop it and relaunch. The unshaped eval score is also not seeded yet, so expect it to swing by ~100 points between evaluations on short runs. See `CLAUDE.md` → "Open issues".
 - **Doom's `KILLCOUNT` also counts monsters killed by other monsters (infighting).** The old kill bonus paid per `KILLCOUNT` increase, and in `deadly_corridor` the enemies shoot each other across the corridor, so the shaped agent learned to never fire (0% `ATTACK`) and still collect about one kill bonus per episode. Fixed by `KillCreditTracker` in `envs/common.py`: a kill only counts if the agent dealt damage in the last 8 agent steps. Runs before 2026-12-10 were paid for raw kills.
+- **Resumed runs trained at a fraction of the intended learning rate (fixed 2026-12-15).** SB3 measures the schedule over a model's whole lifetime, so a long-trained model resumed at a much lower rate. It now restarts for each run. Side effect: resuming an already-good model can dip early on.
+- **Episode timeouts were treated as deaths (fixed 2026-12-15).** ViZDoom reports a timeout as both `terminated` and `truncated`, so PPO learned that running out of time was as final as dying. `TimeoutAsTruncation` in `envs/common.py` now reports truncation only.
+- **Stopping mid-save could destroy the only checkpoint, and a collapsed policy overwrote the good one (fixed 2026-12-15).** Saves are now atomic, and `models/best/` keeps the best-scoring model separately.
 
 ## Future enhancements (1-3 done, rest ideas)
 
@@ -324,19 +344,19 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 |---|---|---|
 | 1 | ~~**Unshaped eval callback**~~ — **done**, see `training_utils.UnshapedEvalCallback` above | `ep_rew_mean` measures shaped reward, so changing a knob moves it even when behavior doesn't; this gives a stable yardstick |
 | 2 | ~~**Shaping ablation harness**~~ — **done**, see `ablation.py` above | Replaces hand-tuning nine knobs by trial and error |
-| 3 | ~~**Atari-style PPO hyperparameters**~~ — **done**, see `train_common.PPO_HYPERPARAMS` | SB3 defaults are tuned for low-dim MuJoCo tasks; with 12 envs the rollout is 24k frames per update |
+| 3 | ~~**Atari-style PPO hyperparameters**~~ — **done**, see `train_common.PPO_HYPERPARAMS` | SB3 defaults are tuned for low-dim MuJoCo tasks; with 12 envs they meant ~24.6k steps per update; now ~1.5k |
 | 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels | Four stacked frames can't remember which corridor was already visited |
 | 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
 | 6 | **Game-variable HUD vector alongside pixels** (`HEALTH`, ammo, kills…) via `MultiInputPolicy` | Stops the CNN having to learn to read on-screen numbers; reuses `basic_audio`'s Dict-obs plumbing |
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Behavior-cloning warm start from human play** (ViZDoom `SPECTATOR` mode → supervised pretrain → PPO) | Skips the random-wandering phase; bridges supervised learning and RL |
 | 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), leaderboard from `training_history.jsonl` | Keeps many experiments comparable |
-| 10 | **Fix parallel env scaling** — first test: `timeBeginPeriod(1)` in each worker | Workers currently slow each other down; likely the biggest speed-up available |
-| 11 | **Fix the multi-worker startup freeze** — capture where workers block, then serialize engine startup | Any run can currently hang before its first step |
+| 10 | **Fix multi-worker stalls** — power throttling ruled out; next, find which wait stalls and test a 1 ms timer inside `vizdoom.exe` | Workers spend most of their time waiting; likely the biggest speed-up available |
+| 11 | **Fix the multi-worker startup freeze** — located in `game.init()`; next, try launching engines one at a time, with a startup timeout | Any multi-worker run can currently hang before its first step |
 | 12 | **Seed the unshaped eval** | Makes ablation comparisons meaningful on short runs |
 | 13 | **Slim worker processes** (~535 MB each today) | Frees ~5 GB at 12 workers |
 
-1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the unseeded eval (item 12) adds ~100 points of noise. Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python scenarios/train_*.py` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters and learned to shoot (see Status). Suggested next moves: train `health_gathering` (needed before `health_gathering_supreme` can warm-start), retrain `deadly_corridor` from its baseline with the fixed kill credit, then item 4.
+1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the unseeded eval (item 12) adds ~100 points of noise. Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python scenarios/train_*.py` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters and learned to shoot (see Status). Suggested next moves: train `health_gathering` (needed before `health_gathering_supreme` can warm-start), then retry `deadly_corridor` from scratch: move its file out of `models/latest/` and pass `--no-warm-start`. Adding reward normalization first may help, since very large value losses are a suspected (unproven) cause of the collapses. Items 10 and 11 would make all of this faster and more reliable.
 
 ## Related workspace projects
 
