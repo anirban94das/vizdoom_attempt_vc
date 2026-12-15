@@ -51,6 +51,7 @@ from envs.launch import launch_workers
 from levels import REWARD_KNOBS
 from reward_norm import attach_reward_stats, wrap_reward_normalization
 from training_utils import (
+    BEST_MODEL_EPISODES,
     BestModelKeeper,
     EpisodeRecapCallback,
     OverwriteCheckpointCallback,
@@ -192,7 +193,10 @@ def make_callbacks(
         knob_names = {key for key, _flag, _label in REWARD_KNOBS}
         best_model = BestModelKeeper(
             model_path.parent.parent / "best" / model_path.name,
-            config={k: v for k, v in env_kwargs.items() if k not in knob_names},
+            # The episode count is included because scores over different
+            # episodes can't be compared: older 5-episode records are archived.
+            config={k: v for k, v in env_kwargs.items() if k not in knob_names}
+            | {"eval_episodes": BEST_MODEL_EPISODES},
         )
     return [
         OverwriteCheckpointCallback(
@@ -326,6 +330,10 @@ def run_training(
         vec_env.close()
 
 
+# Real time for one agent step: frame_skip=4 game tics, at Doom's 35 tics a second.
+WATCH_STEP_SECONDS = 4 / 35
+
+
 def run_watch(
     make_env_fn: Callable,
     model_path: str | Path,
@@ -367,13 +375,15 @@ def run_watch(
             ep_reward = 0.0
             stats: dict = {}
             while not done:
+                step_start = time.perf_counter()
                 action, _ = model.predict(obs, deterministic=True)
                 obs, reward, dones, infos = vec_env.step(action)
                 ep_reward += float(reward[0])
                 done = dones[0]
                 if done:
                     stats = infos[0].get("episode_stats", {})
-                time.sleep(1 / 35)  # ViZDoom's native tic rate, for human-watchable speed
+                # Whatever is left of the step, so the game plays at normal speed.
+                time.sleep(max(0.0, WATCH_STEP_SECONDS - (time.perf_counter() - step_start)))
 
             rewards.append(ep_reward)
             credited.append(float(stats.get("credited_kills", 0)))

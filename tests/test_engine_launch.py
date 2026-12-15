@@ -12,6 +12,7 @@ from unittest import mock
 
 import gymnasium as gym
 import numpy as np
+import torch as th
 from stable_baselines3.common.vec_env import SubprocVecEnv
 
 from envs import launch
@@ -131,6 +132,21 @@ class EvalSeedTest(unittest.TestCase):
 
         self.assertEqual(score(), score())
         self.assertNotEqual(score(), score(seed=1))
+
+    def test_random_choices_repeat_and_leave_training_alone(self):
+        model, choices = mock.Mock(), []
+
+        def predict(obs, deterministic):
+            self.assertFalse(deterministic)
+            choices.append(th.rand(1).item())
+            return np.array([0]), None
+
+        model.predict = predict
+        before = th.get_rng_state()
+        for _ in range(2):
+            evaluate_unshaped(model, RandomScoreEnv, {}, n_stack=1, deterministic=False)
+        self.assertTrue(th.equal(before, th.get_rng_state()))
+        self.assertEqual(choices[:5], choices[5:])
 
 
 if __name__ == "__main__":
