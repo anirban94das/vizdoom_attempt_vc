@@ -269,6 +269,7 @@
       "seed": 5000,
       "std_error": 10.97
     },
+    "note": "The saved model is a copy of simpler_basic's; rocket_basic itself was never trained.",
     "simple": {
       "ATTACK": {
         "episodes": 100,
