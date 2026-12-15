@@ -5,6 +5,7 @@ TimeoutInRealEngineTest starts a (single, short-lived) ViZDoom engine.
 """
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +18,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
 
+import ablation
 import train_common
 import training_utils
 from train import parse_args
@@ -231,6 +233,18 @@ class BestModelKeeperTest(TempDirTest):
         self.assertEqual(self.path.read_text(), "b")
         self.assertEqual(json.loads(self.path.with_suffix(".json").read_text())["score"], 10.0)
 
+    def test_retest_decides_when_the_quick_score_is_close(self):
+        keeper = BestModelKeeper(self.path)
+        self.assertTrue(keeper.update(FakeModel("a"), 300.0, 100, retest=lambda: 100.0))
+        lucky = mock.Mock(return_value=90.0)
+        self.assertFalse(keeper.update(FakeModel("lucky"), 500.0, 200, retest=lucky))
+        lucky.assert_called_once()
+        self.assertTrue(keeper.update(FakeModel("unlucky"), 95.0, 300, retest=lambda: 120.0))
+        self.assertEqual(self.path.read_text(), "unlucky")
+        far_below = mock.Mock()
+        self.assertFalse(keeper.update(FakeModel("bad"), 50.0, 400, retest=far_below))
+        far_below.assert_not_called()
+
     def test_changed_difficulty_archives_the_old_best(self):
         BestModelKeeper(self.path, {"doom_skill": 1}).update(FakeModel("easy"), 900.0, 100)
         self.assertTrue(
@@ -239,6 +253,71 @@ class BestModelKeeperTest(TempDirTest):
         self.assertEqual(self.path.read_text(), "hard")
         archived = [p for p in self.path.parent.glob("m_*.zip")]
         self.assertEqual([p.read_text() for p in archived], ["easy"])
+
+
+class EvalCallbackTest(TempDirTest):
+    def test_records_both_scores_and_retests_the_best(self):
+        calls = []
+
+        def play(*_args, n_episodes, deterministic, **_kwargs):
+            calls.append((n_episodes, deterministic))
+            return {"mean_reward": (10.0 if n_episodes == 5 else 8.0) if deterministic else 12.0}
+
+        best = BestModelKeeper(self.dir / "best" / "m.zip")
+        callback = training_utils.UnshapedEvalCallback(
+            "test", None, {}, self.dir / "history.jsonl", eval_freq=1, best_model=best
+        )
+        callback.model = mock.Mock()
+        callback.model.save = FakeModel("a").save
+        with mock.patch.object(training_utils, "evaluate_unshaped", play):
+            callback._evaluate()
+        self.assertEqual(calls, [(5, True), (5, False), (20, True)])
+        line = json.loads((self.dir / "history.jsonl").read_text())
+        self.assertEqual((line["mean_reward_unshaped"], line["mean_reward_sampled"]), (10.0, 12.0))
+        self.assertEqual(json.loads(best.meta_path.read_text())["score"], 8.0)
+
+
+class WatchSpeedTest(TempDirTest):
+    def test_plays_at_normal_game_speed(self):
+        path = self.dir / "m.zip"
+        path.write_text("model")
+        games = mock.Mock()
+        games.step.return_value = (None, [1.0], [True], [{}])
+        model = mock.Mock()
+        model.predict.return_value = ([0], None)
+        with (
+            mock.patch.object(train_common, "DummyVecEnv", return_value=games),
+            mock.patch.object(train_common.PPO, "load", return_value=model),
+            mock.patch.object(train_common.time, "perf_counter", side_effect=[5.0, 5.01, 6.0, 6.5]),
+            mock.patch.object(train_common.time, "sleep") as sleep,
+        ):
+            train_common.run_watch(None, path, n_stack=1, max_episodes=2)
+        fast, slow = (call.args[0] for call in sleep.call_args_list)
+        self.assertAlmostEqual(fast, 4 / 35 - 0.01)
+        self.assertEqual(slow, 0.0)
+
+
+class AblationSettingsTest(TempDirTest):
+    def settings(self, *flags):
+        """The PPO settings ablation.py trains with, without training anything."""
+        command = ["ablation.py", "--scenario", "health_gathering", *flags]
+        cwd = os.getcwd()
+        self.addCleanup(os.chdir, cwd)
+        os.chdir(self.dir)
+        with (
+            mock.patch("sys.argv", command),
+            mock.patch.object(train_common, "run_training") as run,
+            mock.patch.object(ablation.PPO, "load"),
+            mock.patch.object(ablation, "evaluate_unshaped", return_value={"mean_reward": 0.0}),
+        ):
+            ablation.main()
+        os.chdir(cwd)
+        args = run.call_args.kwargs["args"]
+        return args.ent_coef, args.normalize_reward
+
+    def test_uses_the_level_settings_unless_flags_say_otherwise(self):
+        self.assertEqual(self.settings(), (0.01, True))
+        self.assertEqual(self.settings("--ent-coef", "0", "--no-normalize-reward"), (0.0, False))
 
 
 class CloseGamesTest(unittest.TestCase):

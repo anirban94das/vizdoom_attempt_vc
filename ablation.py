@@ -20,8 +20,9 @@ Usage:
 
 --target-kl defaults to 0.03 (matching train.py's project-
 wide default - a PPO policy-collapse guard, see train_common.py's module
-docstring); --ent-coef defaults to 0.0 here, even for deadly_corridor, whose
-real training uses 0.01.
+docstring). --ent-coef and --normalize-reward default to the level's own
+settings in levels.py, so "scenario_defaults" trains the way train.py does.
+Every knob set in a comparison gets the same values.
 
 Without --knobs, compares two configurations: "no_shaping" (every
 bonus off) against "scenario_defaults" (that scenario's
@@ -81,7 +82,8 @@ def run_ablation(
     eval_episodes: int,
     eval_freq: int,
     seed: int,
-    ent_coef: float,
+    ent_coef: float | None,
+    normalize_reward: bool | None,
     target_kl: float | None,
     knobs_path: Path | None,
     skill: int | None,
@@ -96,7 +98,13 @@ def run_ablation(
     ablation_root = Path("models/ablation") / scenario
     ablation_root.mkdir(parents=True, exist_ok=True)
     history_path = Path("logs/ablation_history.jsonl")
-    args_ns = argparse.Namespace(ent_coef=ent_coef, target_kl=target_kl)
+    if ent_coef is None:
+        ent_coef = level.ent_coef
+    if normalize_reward is None:
+        normalize_reward = level.normalize_reward
+    args_ns = argparse.Namespace(
+        ent_coef=ent_coef, target_kl=target_kl, normalize_reward=normalize_reward
+    )
 
     results: dict[str, dict[str, float]] = {}
     for name, shaping in knob_sets.items():
@@ -139,6 +147,9 @@ def run_ablation(
         "timesteps": timesteps,
         "seed": seed,
         "eval_episodes": eval_episodes,
+        "ent_coef": ent_coef,
+        "normalize_reward": normalize_reward,
+        "target_kl": target_kl,
         "knob_sets": knob_sets,
         "results": results,
     }, indent=2))
@@ -161,7 +172,10 @@ def main() -> None:
                          help="periodic unshaped-eval interval during each ablation run (default 5000)")
     parser.add_argument("--seed", type=int, default=0,
                          help="fixed seed so knob-sets are compared under identical env/policy randomness")
-    parser.add_argument("--ent-coef", type=float, default=0.0)
+    parser.add_argument("--ent-coef", type=float,
+                         help="reward for keeping choices varied (default: the level's)")
+    parser.add_argument("--normalize-reward", action=argparse.BooleanOptionalAction,
+                         help="scale rewards to a steady size for PPO (default: the level's)")
     parser.add_argument("--target-kl", type=float, default=0.03,
                          help="PPO policy-collapse guard, aborts an update that drifts too far "
                               "from the rollout policy in one step (default 0.03, matching "
@@ -180,6 +194,7 @@ def main() -> None:
         eval_freq=args.eval_freq,
         seed=args.seed,
         ent_coef=args.ent_coef,
+        normalize_reward=args.normalize_reward,
         target_kl=args.target_kl,
         knobs_path=args.knobs,
         skill=args.skill,

@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+import torch as th
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
 
@@ -44,6 +45,10 @@ class BestModelKeeper:
     comparable, so when it changes the old best is renamed with a timestamp
     and a new record starts."""
 
+    # A quick score this far below the record (as a share of it) can still be
+    # bad luck, so it gets a retest.
+    CLOSE = 0.1
+
     def __init__(self, path: str | Path, config: dict | None = None) -> None:
         self.path = Path(path)
         self.meta_path = self.path.with_suffix(".json")
@@ -54,10 +59,22 @@ class BestModelKeeper:
             return None
         return json.loads(self.meta_path.read_text())
 
-    def update(self, model, score: float, timesteps: int) -> bool:
-        """Saves model if score beats the record. Returns whether it did."""
+    def update(
+        self, model, score: float, timesteps: int, retest: Callable[[], float] | None = None
+    ) -> bool:
+        """Saves model if score beats the record. Returns whether it did.
+
+        retest measures the score again over more episodes. When given, score
+        only decides whether the model is worth retesting, and the retest is
+        what gets compared and recorded."""
         record = self._read_record()
-        if record is not None and record["config"] == self.config:
+        if record is not None and record["config"] != self.config:
+            record = None
+        if retest is not None:
+            if record is not None and score < record["score"] - self.CLOSE * abs(record["score"]):
+                return False
+            score = retest()
+        if record is not None:
             if score <= record["score"]:
                 return False
         elif self.path.exists():
@@ -209,6 +226,10 @@ class EpisodeRecapCallback(BaseCallback):
 # checkpoints and between runs.
 EVAL_SEED = 1000
 
+# Episodes played before a model can become the best one. The regular eval is
+# shorter, so a lucky score there isn't enough.
+BEST_MODEL_EPISODES = 20
+
 
 def evaluate_unshaped(
     model,
@@ -217,8 +238,9 @@ def evaluate_unshaped(
     n_stack: int = 4,
     n_episodes: int = 5,
     seed: int = EVAL_SEED,
+    deterministic: bool = True,
 ) -> dict[str, float]:
-    """Plays n_episodes deterministic episodes on a fresh single env built via
+    """Plays n_episodes episodes on a fresh single env built via
     make_env_fn(**env_kwargs) and returns the mean reward plus mean
     EpisodeStatsWrapper stats. Callers are expected to pass env_kwargs with
     every reward-shaping bonus forced to 0.0 (see train_common.ZERO_SHAPING_KWARGS),
@@ -226,6 +248,10 @@ def evaluate_unshaped(
     shaped training signal - the number that stays comparable across runs
     with different shaping, unlike ep_rew_mean. Seeded, so the same model
     always gets the same score.
+
+    deterministic=True always takes the agent's top choice. False picks at
+    random by the agent's own probabilities, as in training; a much higher
+    score that way suggests the top choices get it stuck.
 
     Builds and tears down its own env per call rather than caching one, since
     this only runs every eval_freq (tens of thousands of steps) - not worth
@@ -243,21 +269,25 @@ def evaluate_unshaped(
     rewards: list[float] = []
     stat_totals: dict[str, list[float]] = {k: [] for k in stat_keys}
     try:
-        for _ in range(n_episodes):
-            obs = vec_env.reset()
-            done = False
-            ep_reward = 0.0
-            ep_stats: dict = {}
-            while not done:
-                action, _ = model.predict(obs, deterministic=True)
-                obs, reward, dones, infos = vec_env.step(action)
-                ep_reward += float(reward[0])
-                done = bool(dones[0])
-                if done:
-                    ep_stats = infos[0].get("episode_stats", {})
-            rewards.append(ep_reward)
-            for key in stat_keys:
-                stat_totals[key].append(float(ep_stats.get(key, 0.0)))
+        # Seeds the random choices too, then puts PyTorch's random state back
+        # so that evaluating doesn't change the training run around it.
+        with th.random.fork_rng():
+            th.manual_seed(seed)
+            for _ in range(n_episodes):
+                obs = vec_env.reset()
+                done = False
+                ep_reward = 0.0
+                ep_stats: dict = {}
+                while not done:
+                    action, _ = model.predict(obs, deterministic=deterministic)
+                    obs, reward, dones, infos = vec_env.step(action)
+                    ep_reward += float(reward[0])
+                    done = bool(dones[0])
+                    if done:
+                        ep_stats = infos[0].get("episode_stats", {})
+                rewards.append(ep_reward)
+                for key in stat_keys:
+                    stat_totals[key].append(float(ep_stats.get(key, 0.0)))
     finally:
         vec_env.close()
 
@@ -271,7 +301,9 @@ class UnshapedEvalCallback(BaseCallback):
     """Every eval_freq real timesteps, plays n_eval_episodes deterministic
     episodes on a separate env with every reward-shaping knob forced to 0.0
     (via evaluate_unshaped), and logs the built-in score to TensorBoard
-    (eval/*) plus one JSON line per evaluation to history_path.
+    (eval/*) plus one JSON line per evaluation to history_path. It then plays
+    the same episodes again with the agent's random choices left in, and
+    records that score as mean_reward_sampled.
 
     Exists because ep_rew_mean and EpisodeRecapCallback both measure the
     *shaped* reward (built-in + bonuses) - turning a knob moves that number
@@ -315,16 +347,22 @@ class UnshapedEvalCallback(BaseCallback):
             self._evaluate()
         return True
 
-    def _evaluate(self) -> None:
-        result = evaluate_unshaped(
+    def _play(self, n_episodes: int, deterministic: bool = True) -> dict[str, float]:
+        return evaluate_unshaped(
             self.model,
             self.make_env_fn,
             self.unshaped_env_kwargs,
             n_stack=self.n_stack,
-            n_episodes=self.n_eval_episodes,
+            n_episodes=n_episodes,
+            deterministic=deterministic,
         )
 
+    def _evaluate(self) -> None:
+        result = self._play(self.n_eval_episodes)
+        sampled = self._play(self.n_eval_episodes, deterministic=False)["mean_reward"]
+
         self.logger.record("eval/mean_reward_unshaped", result["mean_reward"])
+        self.logger.record("eval/mean_reward_sampled", sampled)
         for key, value in result.items():
             if key != "mean_reward":
                 self.logger.record(f"eval/{key}_unshaped", value)
@@ -333,12 +371,16 @@ class UnshapedEvalCallback(BaseCallback):
         print(
             f"[eval] {self.scenario} @ {self.num_timesteps} timesteps: "
             f"unshaped mean_reward={result['mean_reward']:.2f} "
+            f"(with random choices {sampled:.2f}) "
             f"over {self.n_eval_episodes} episodes"
         )
         if self.best_model is not None:
             try:
                 if self.best_model.update(
-                    self.model, result["mean_reward"], int(self.num_timesteps)
+                    self.model,
+                    result["mean_reward"],
+                    int(self.num_timesteps),
+                    retest=lambda: self._play(BEST_MODEL_EPISODES)["mean_reward"],
                 ):
                     print(f"[eval] new best model saved to {self.best_model.path}")
             except PermissionError as error:
@@ -354,6 +396,7 @@ class UnshapedEvalCallback(BaseCallback):
             "eval_seed": EVAL_SEED,
         }
         summary["mean_reward_unshaped"] = result["mean_reward"]
+        summary["mean_reward_sampled"] = sampled
         for key, value in result.items():
             if key != "mean_reward":
                 summary[f"{key}_unshaped"] = value

@@ -152,7 +152,7 @@ This real example shows why the recap matters: reward went up while hits fell to
 
 The same numbers are appended as one JSON line to `logs/training_history.jsonl`, so past runs' recaps accumulate over time instead of only being visible in that run's console output. Stats are tracked for every scenario regardless of whether its reward-shaping bonuses are on (`envs/common.py`'s `EpisodeStatsWrapper`).
 
-Every run also gets a second, more trustworthy signal for free: every 50k timesteps, `training_utils.UnshapedEvalCallback` plays 5 deterministic episodes with every reward-shaping bonus forced to 0.0 and logs the result (`eval/mean_reward_unshaped` + per-stat) to TensorBoard and as `"kind": "unshaped_eval"` lines in the same `training_history.jsonl` — unlike `ep_rew_mean`, tweaking a bonus doesn't move this number by itself (though 5 episodes is a small sample). The best-scoring model so far is also kept in `models/best/`. See "Reward-shaping ablation" below for what uses it.
+Every run also gets a second, more trustworthy signal for free: every 50k timesteps, `training_utils.UnshapedEvalCallback` plays 5 deterministic episodes with every reward-shaping bonus forced to 0.0 and logs the result (`eval/mean_reward_unshaped` + per-stat) to TensorBoard and as `"kind": "unshaped_eval"` lines in the same `training_history.jsonl` — unlike `ep_rew_mean`, tweaking a bonus doesn't move this number by itself (though 5 episodes is a small sample). It then replays the same episodes with the agent's random choices left in, as in training, and logs that as `eval/mean_reward_sampled`: if it's much higher, always taking the top choice may be getting the agent stuck. The best-scoring model so far is also kept in `models/best/`; a model only gets there by beating the old best over 20 episodes. See "Reward-shaping ablation" below for what uses it.
 
 ### Command line
 
@@ -220,7 +220,7 @@ python ablation.py --scenario deadly_corridor --timesteps 20000
 python ablation.py --scenario health_gathering --knobs my_knobsets.json
 ```
 
-Without `--knobs`, it compares `no_shaping` (every bonus off) against `scenario_defaults` (that scenario's own defaults) and prints a comparison table.
+Training uses the level's own entropy bonus and reward normalization, for every bonus setting compared; `--ent-coef` and `--normalize-reward` / `--no-normalize-reward` override them. Without `--knobs`, it compares `no_shaping` (every bonus off) against `scenario_defaults` (that scenario's own defaults) and prints a comparison table.
 
 Run the tests (CPU only; one test starts a single ViZDoom engine):
 
