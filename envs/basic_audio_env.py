@@ -19,7 +19,7 @@ train_basic_audio.py):
 
 Reward shaping: all off by default, same as basic.wad (built-in reward
 suffices). The launch logic (per-process config, guarded engine launch) and the
-stats/bonus wrappers are reused from envs.common — they only touch
+stats/bonus wrappers are reused from envs.reward_shaping — they only touch
 reward/info, so they're observation-agnostic.
 
 CAVEAT: ViZDoom's audio buffer needs a working OpenAL device; on machines
@@ -31,7 +31,8 @@ import cv2
 import gymnasium as gym
 import numpy as np
 
-from envs.common import apply_stats_and_reward_shaping, make_raw_vizdoom_env
+from envs.common import make_raw_vizdoom_env
+from envs.reward_shaping import apply_stats_and_reward_shaping
 
 ENV_ID = "VizdoomBasicAudio-v1"
 

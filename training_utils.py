@@ -110,7 +110,7 @@ class OverwriteCheckpointCallback(BaseCallback):
 class EpisodeRecapCallback(BaseCallback):
     """Collects per-episode reward (from SB3's own Monitor wrapper, via
     info["episode"]) alongside kills/hits/explored-cells/weapons-picked-up
-    (from envs.common.EpisodeStatsWrapper, via info["episode_stats"]) for
+    (from envs.reward_shaping.EpisodeStatsWrapper, via info["episode_stats"]) for
     every episode finished during this run. At the end of training, compares
     the first few episodes seen against the last few - a plain rolling
     ep_rew_mean only shows a window of the last 100 episodes overall and
