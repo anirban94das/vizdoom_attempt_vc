@@ -9,6 +9,7 @@ than once per action. Doom is deterministic, so both games stay identical.
 import ctypes
 import os
 import sys
+import time
 from dataclasses import replace
 
 import gymnasium as gym
@@ -19,14 +20,16 @@ import vizdoom as vzd
 from envs.common import CONFIG_DIR
 from levels import Level
 
-# Largest first; all 4:3, like the picture the agent sees.
+# Largest first; all 4:3, like the picture the agent sees. 1280x960 is left out
+# because ViZDoom 1.3.0 crashes in init() at that size (and at 1600x1200).
 RESOLUTIONS = {
-    (1280, 960): vzd.ScreenResolution.RES_1280X960,
     (1024, 768): vzd.ScreenResolution.RES_1024X768,
     (800, 600): vzd.ScreenResolution.RES_800X600,
     (640, 480): vzd.ScreenResolution.RES_640X480,
 }
 WINDOW_MARGIN = 100  # pixels of screen height for the title bar and the taskbar
+
+TIC_SECONDS = 1 / vzd.DEFAULT_TICRATE
 
 # Enough to notice the two games going separate ways.
 COMPARED = [
@@ -41,14 +44,17 @@ COMPARED = [
 class HdView(gym.Wrapper):
     """Plays env as usual and repeats everything in view, which the user sees.
 
-    view must be the same game with frame_skip=1 and render_mode="human": it
-    draws a frame, and waits for real time to catch up, on each of the
-    frame_skip tics that env plays in one step."""
+    view must be the same game with frame_skip=1 and render_mode="human", so it
+    draws each of the frame_skip tics that env plays in one step."""
 
     def __init__(self, env: gym.Env, view: gym.Env, frame_skip: int = 4):
         super().__init__(env)
         self.view = view
         self.frame_skip = frame_skip
+        # Its own wait after every frame can't make up for a slow one, so the
+        # game would run late; _wait_for_next_tic does the waiting instead.
+        view.unwrapped.metadata = {**view.unwrapped.metadata, "render_fps": 0}
+        self._next_tic = 0.0
         self._seeds = np.random.default_rng()
         self._warned = False
 
@@ -65,12 +71,21 @@ class HdView(gym.Wrapper):
         done = False
         for _ in range(self.frame_skip):
             if not done:
-                _, _, terminated, truncated, _ = self.view.step(action)
+                # unwrapped: graying and shrinking this big picture for an
+                # agent that never sees it makes the game run too slowly.
+                _, _, terminated, truncated, _ = self.view.unwrapped.step(action)
                 done = terminated or truncated
+                self._wait_for_next_tic()
         if not self._warned and self._state(self.env) != self._state(self.view):
             self._warned = True
             print("WARNING: the HD picture no longer matches the agent's own game.", flush=True)
         return result
+
+    def _wait_for_next_tic(self):
+        now = time.perf_counter()
+        # Catch up after a short delay, but don't rush after a long one.
+        self._next_tic = max(self._next_tic + TIC_SECONDS, now - 2 * TIC_SECONDS)
+        time.sleep(max(0.0, self._next_tic - now))
 
     @staticmethod
     def _state(env: gym.Env) -> list[float]:

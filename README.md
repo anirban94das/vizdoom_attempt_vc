@@ -196,7 +196,7 @@ python watch.py defend_the_line --episodes 3   # stop after N episodes
 python watch.py health_gathering --no-hd       # small picture, for a slower computer
 ```
 
-The picture you see comes from a second copy of the game with the same seed and actions, drawn on every tic at up to 1280x960, whatever fits your screen. The agent still sees its own small picture, so it plays the same. This is the default here, in the UI and in `watch_all.py`, on every level except `basic_audio`.
+The picture you see comes from a second copy of the game with the same seed and actions, drawn on every tic at 1024x768, or smaller if your screen needs it. The agent still sees its own small picture, so it plays the same. This is the default here, in the UI and in `watch_all.py`, on every level except `basic_audio`.
 
 Each episode prints a one-line score, e.g. `[episode 2/3] reward 357.0 (shaped) | kills 13 (credited 13) | hits 17 | dmg taken 105 | cells 2`.
 

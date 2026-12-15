@@ -67,7 +67,7 @@ class HdViewTest(unittest.TestCase):
 
     def test_picture_fits_the_screen(self):
         for screen, expected in [
-            ((1920, 1080), "RES_1280X960"),
+            ((1920, 1080), "RES_1024X768"),
             ((1536, 864), "RES_800X600"),
             ((800, 500), "RES_640X480"),
         ]:
