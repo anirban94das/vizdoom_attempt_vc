@@ -191,7 +191,7 @@ def reward_kwargs_from_args(args: argparse.Namespace) -> dict[str, float]:
 
 # All nine reward knobs forced to 0.0, except exploration_cell_size (a
 # bucket-size scale, not a bonus - zeroing it would divide-by-zero in
-# EpisodeStatsWrapper._cell()). Overlaying this on any scenario's env_kwargs
+# envs.reward_shaping.current_cell). Overlaying this on any scenario's env_kwargs
 # yields the scenario's built-in, unshaped reward - used by
 # UnshapedEvalCallback below and reused as-is by ablation.py.
 ZERO_SHAPING_KWARGS: dict[str, float] = {

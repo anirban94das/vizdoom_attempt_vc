@@ -24,7 +24,7 @@ Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `s
 
 ### Reward shaping
 
-Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_corridor: distance + death penalty; full game levels: literally just reaching the exit). Nine opt-in wrappers (`envs/common.py`) add denser signal on top of any scenario's built-in reward; each scenario's env module (`envs/*_env.py`) turns on the ones that match its objective:
+Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_corridor: distance + death penalty; full game levels: literally just reaching the exit). Nine opt-in settings (`envs/reward_shaping.py`) add denser signal on top of any scenario's built-in reward; each scenario's env module (`envs/*_env.py`) turns on the ones that match its objective:
 
 | Bonus | What it rewards | Example defaults |
 |---|---|---|
@@ -230,10 +230,11 @@ Warm starts (used only when no checkpoint exists yet): `scenarios/train_deadly_c
 ```
 envs/common.py                    Shared env plumbing: raw-env launcher (per-
                                    process ZDoom config, RES_160X120, forced
-                                   RGB24), nine opt-in reward-shaping wrappers
-                                   + always-on episode stats, and the standard
-                                   screen pipeline (grayscale -> 84x84 ->
-                                   (84,84,1), frame_skip=4)
+                                   RGB24) and the standard screen pipeline
+                                   (grayscale -> 84x84 -> (84,84,1),
+                                   frame_skip=4)
+envs/reward_shaping.py            Opt-in reward bonuses + always-on episode
+                                   stats
 envs/<scenario>_env.py            One thin factory per scenario holding its
                                    shaping defaults (12 scenarios; rocket_ and
                                    simpler_basic self-register their env ids)
@@ -334,7 +335,7 @@ configs/                          Auto-generated per-process ZDoom ini files
 - **The full-game cfgs enable ViZDoom's audio buffer**, which requires a working OpenAL device and fails at `DoomGame.init()` without one. `envs/doom_level_env.py` disables audio (and automap) buffers; only `basic_audio` keeps audio on, intentionally.
 - **Training speed with several workers (fixed 2026-12-15).** Steps used to stall for tens of milliseconds waiting on Windows' default ~15.6 ms timer. Each worker now asks for a 1 ms timer, which took 12-worker stepping from about 200 to 1,160-1,450 steps/s, and a 20k-step `basic` training run from 136 s to 49 s.
 - **Training used to freeze at startup (fixed 2026-12-15).** Two game engines starting at the same moment could pick the same internal id, leaving one worker waiting forever. Engines now start one at a time, a launch stuck for 30 s is ended, and training restarts its workers automatically (up to 3 tries). The unshaped eval also plays the same fixed episodes every time now, so scores are comparable between runs, though 5 episodes is still a small sample. See `CLAUDE.md` → "Known gotchas".
-- **Doom's `KILLCOUNT` also counts monsters killed by other monsters (infighting).** The old kill bonus paid per `KILLCOUNT` increase, and in `deadly_corridor` the enemies shoot each other across the corridor, so the shaped agent learned to never fire (0% `ATTACK`) and still collect about one kill bonus per episode. Fixed by `KillCreditTracker` in `envs/common.py`: a kill only counts if the agent dealt damage in the last 8 agent steps. Runs before 2026-12-10 were paid for raw kills.
+- **Doom's `KILLCOUNT` also counts monsters killed by other monsters (infighting).** The old kill bonus paid per `KILLCOUNT` increase, and in `deadly_corridor` the enemies shoot each other across the corridor, so the shaped agent learned to never fire (0% `ATTACK`) and still collect about one kill bonus per episode. Fixed by `KillCreditTracker` in `envs/reward_shaping.py`: a kill only counts if the agent dealt damage in the last 8 agent steps. Runs before 2026-12-10 were paid for raw kills.
 - **Resumed runs trained at a fraction of the intended learning rate (fixed 2026-12-15).** SB3 measures the schedule over a model's whole lifetime, so a long-trained model resumed at a much lower rate. It now restarts for each run. Side effect: resuming an already-good model can dip early on.
 - **Episode timeouts were treated as deaths (fixed 2026-12-15).** ViZDoom reports a timeout as both `terminated` and `truncated`, so PPO learned that running out of time was as final as dying. `TimeoutAsTruncation` in `envs/common.py` now reports truncation only.
 - **Stopping mid-save could destroy the only checkpoint, and a collapsed policy overwrote the good one (fixed 2026-12-15).** Saves are now atomic, and `models/best/` keeps the best-scoring model separately.

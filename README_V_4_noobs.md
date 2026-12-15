@@ -81,7 +81,7 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 
 ## Where things live
 
-- `envs/` — the Gymnasium environment setup: one `*_env.py` per level holding its reward-shaping defaults, plus shared preprocessing/wrappers in `common.py`
+- `envs/` — the Gymnasium environment setup: one `*_env.py` per level holding its reward-shaping defaults, plus shared screen preprocessing in `common.py` and the reward bonuses in `reward_shaping.py`
 - `scenarios/` — one short PPO training entry point (`train_*.py`) and one live viewer (`watch_agent_*.py`) per level; run them from the repo root. The shared machinery lives in `train_common.py`
 - `scenarios/watch_all.py` — the "highlight reel": watches every trained level in turn (what the UI's Watch All button does)
 - `scenarios/_bootstrap.py` — tiny helper each scenario script imports first so it can still find `train_common` / `envs` from the subfolder

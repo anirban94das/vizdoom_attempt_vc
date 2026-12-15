@@ -111,7 +111,7 @@ REWARD_KNOBS = [
 ]
 
 # Hover text for each knob, one sentence pulled from that wrapper's docstring
-# in envs/common.py so this stays a faithful summary rather than a guess.
+# in envs/reward_shaping.py so this stays a faithful summary rather than a guess.
 KNOB_DESCRIPTIONS = {
     "kill_reward_bonus": "Reward added per kill the agent caused (KILLCOUNT increase within "
     "~1 s of the agent dealing damage - monster infighting kills don't count). "
