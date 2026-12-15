@@ -11,10 +11,12 @@ buffer — this scenario's monsters are Zombieman and ShotgunGuy).
 hit_reward_bonus rewards landing a shot on an enemy (HITCOUNT) even before it
 dies, denser signal than the kill bonus alone.
 
-doom_skill defaults to DOOM_SKILL_DEFAULT (1), overriding the .cfg's 5: at
+doom_skill defaults to DOOM_SKILL_DEFAULT (3), overriding the .cfg's 5: at
 skill 5 the enemies kill the agent within ~2.5 s, a random policy lands ~0.17
 hits/episode, and PPO collapsed (entropy -> 0 within ~20k steps, 2026-12-11)
 onto "sprint forward and die", which the built-in distance reward pays well.
+It still does at skill 3: only pressing MOVE_FORWARD scores 1038.9 unshaped
+(1065.6 shaped) with 0 hits, random actions -42.6 (20 episodes, 2026-12-15).
 Raise it as a curriculum once credited kills appear (train_deadly_corridor.py
 --doom-skill N). Training, its unshaped eval, and watching all go through this
 default, so they stay on the same difficulty unless overridden.

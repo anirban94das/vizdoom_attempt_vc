@@ -12,8 +12,8 @@ All 12 single-player scenarios and full-game levels are **implemented**; trainin
 
 - **Trained and performing well:** `basic` (single room, one monster).
 - **Trained, with caveats:**
-  - `defend_the_line`: ~200k+ steps, about 11 real kills per episode. It shoots, but its score plateaued after ~100k steps and it still dies every episode.
-  - `deadly_corridor`: **collapsed twice; the current model never shoots.** An early unshaped baseline climbed `ep_rew_mean` from -88 to +151 over 950k steps. The reward-shaped follow-up learned to farm kill bonuses from monsters killing each other (see Known gotchas). That bonus is fixed, but a 301k-step retrain on 2026-12-11 collapsed again, ending with 0 hits per episode. It had started from random weights, because the baseline file is missing from this machine.
+  - `defend_the_line`: ~200k+ steps, about 11 real kills per episode. **That is no better than holding down fire:** over the same 20 episodes, the saved model and a policy that only presses ATTACK got identical results (game score 10.7, 13.1 hits). It hasn't shown any aiming yet.
+  - `deadly_corridor`: **the current model never shoots; it plays exactly like a policy that only runs forward.** An early unshaped baseline climbed `ep_rew_mean` from -88 to +151 over 950k steps. The reward-shaped follow-up farmed kill bonuses from monsters killing each other (see Known gotchas). With that fixed, a 301k-step retrain from random weights on 2026-12-11 (the baseline file is missing from this machine) still ended with 0 hits per episode. This may be what the rewards favour rather than failed training: see "Running past the enemies pays" below.
   - `simpler_basic` and `rocket_basic` have saved models that haven't been evaluated yet.
   - `basic_audio` (screen+sound observation) ran ~50k steps — enough to confirm OpenAL works on this machine, not enough to learn (unshaped score -208).
 - **Implemented, not yet trained:** `defend_the_center`, `health_gathering`, `health_gathering_supreme`, `my_way_home`, `predict_position`, `take_cover`, and all full DOOM / DOOM II levels.
@@ -320,6 +320,20 @@ configs/                          Auto-generated per-process ZDoom ini files
                                    (gitignored; safe to delete when idle)
 ```
 
+## Running past the enemies pays (`deadly_corridor`)
+
+Fixed policies, 20 episodes each, measured 2026-12-15 (skill 3 is the default):
+
+| Policy | Skill | Game score | With bonuses | Hits |
+|---|---|---|---|---|
+| Only MOVE_FORWARD | 3 | 1038.9 | 1065.6 | 0 |
+| Random actions | 3 | -42.6 | -15.6 | 0.8 |
+| Any other single action | 3 | about -116 | about -115 | 0 |
+| Only MOVE_FORWARD | 1 | 2282.0 | - | 0 |
+| Only MOVE_FORWARD | 5 | 156.3 | - | 0 |
+
+A kill is worth 20 and a hit 5, so the distance reward dwarfs them. Never shooting may therefore be a sensible answer to these rewards. The near-zero entropy in those runs is real too, so training problems aren't ruled out. Scores at different skills can't be compared with each other.
+
 ## Performance notes
 
 - Envs run via `SubprocVecEnv` (one ViZDoom instance per OS process) rather than the sequential `DummyVecEnv` default — ViZDoom's engine step is CPU-bound (software rendering), so this is meant to parallelize it across cores (this relies on the 1 ms Windows timer fix; see Known gotchas). `N_ENVS = 12` (in `train_common.py`) on this machine's 8-core/16-thread CPU — throughput is capped more by physical cores than logical ones, and 14 hit a startup race.
@@ -362,7 +376,7 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
 | 13 | **Slim worker processes** (~535 MB each today) | Frees ~5 GB at 12 workers |
 
-1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python scenarios/train_*.py` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters and learned to shoot (see Status). Suggested next moves: train `health_gathering` (needed before `health_gathering_supreme` can warm-start), then retry `deadly_corridor` from scratch: move its file out of `models/latest/` and pass `--no-warm-start`. Adding reward normalization first may help, since very large value losses are a suspected (unproven) cause of the collapses. 
+1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python scenarios/train_*.py` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; it learned to fire constantly (see Status). Suggested next moves: train `health_gathering` (needed before `health_gathering_supreme` can warm-start), then compare `--normalize-reward` on and off on `defend_the_line`, where the score comes from kills and 10.7 (only pressing ATTACK) is the number to beat. Before retraining `deadly_corridor`, decide whether it should fight or just reach the end: the current rewards pay far more for running, and reward normalization doesn't change that. 
 
 ## Related workspace projects
 
