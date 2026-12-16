@@ -151,7 +151,7 @@ def main() -> None:
                 seed=CHECK_SEED, deterministic=top_choice,
             )
             print(f"The copy's average with {name}: {score['mean_reward']:.2f} "
-                  f"± {score['std_error']:.2f} over {args.episodes} episodes", flush=True)
+                  f"+/- {score['std_error']:.2f} over {args.episodes} episodes", flush=True)
 
 
 if __name__ == "__main__":
