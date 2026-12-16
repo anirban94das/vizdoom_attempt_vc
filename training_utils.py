@@ -402,3 +402,35 @@ class UnshapedEvalCallback(BaseCallback):
         self.history_path.parent.mkdir(parents=True, exist_ok=True)
         with open(self.history_path, "a") as f:
             f.write(json.dumps(summary) + "\n")
+
+
+class ValueWarmUp(BaseCallback):
+    """Changes nothing but the value estimates for the first steps of a run.
+
+    An agent that copied a person knows which buttons to press, but has never
+    estimated how much reward a situation will bring. PPO judges actions by
+    those estimates, so starting with random ones would spoil what it copied."""
+
+    def __init__(self, steps: int = 20_000) -> None:
+        super().__init__()
+        self.steps = steps
+        self._frozen: list[th.nn.Parameter] = []
+
+    def _on_training_start(self) -> None:
+        self._end = self.model.num_timesteps + self.steps
+        self._frozen = [
+            parameter for name, parameter in self.model.policy.named_parameters()
+            if "value_net" not in name
+        ]
+        for parameter in self._frozen:
+            parameter.requires_grad = False
+
+    def _on_rollout_start(self) -> None:
+        if self._frozen and self.model.num_timesteps >= self._end:
+            for parameter in self._frozen:
+                parameter.requires_grad = True
+            self._frozen = []
+            print(f"Value warm-up finished after {self.steps} steps; the agent now learns as usual.")
+
+    def _on_step(self) -> bool:
+        return True

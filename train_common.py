@@ -56,6 +56,7 @@ from training_utils import (
     EpisodeRecapCallback,
     OverwriteCheckpointCallback,
     UnshapedEvalCallback,
+    ValueWarmUp,
     atomic_save,
 )
 
@@ -311,6 +312,8 @@ def run_training(
             make_env_fn, env_kwargs, scenario, model_path, n_stack,
             eval_freq, n_eval_episodes, seed, Path(history_path), save_best,
         )
+        if start == "warm_start" and getattr(args, "from_human", False):
+            callbacks.append(ValueWarmUp())
         model = make_model(
             start, start_path, vec_env, policy, total_timesteps,
             args.ent_coef, args.target_kl, seed,
