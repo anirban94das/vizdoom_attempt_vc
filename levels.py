@@ -70,8 +70,13 @@ class Level:
     rewards: dict[str, float] = field(default_factory=dict)  # bonuses on by default
     run_name: str = ""  # model file and TensorBoard name; default ppo_<key>
     skill: int | None = None  # Doom difficulty 1-5; None keeps the scenario's own
-    ent_coef: float = 0.0  # PPO's reward for keeping its choices varied
-    normalize_reward: bool = False  # scale rewards to a steady size, see reward_norm.py
+    # ent_coef: PPO's reward for keeping its choices varied. normalize_reward: scale
+    # rewards to a steady size, see reward_norm.py. On for every level since 2026-12-16:
+    # together they clearly helped on 7 of the 9 levels where they were compared with
+    # 0.0 and False. No clear gain on predict_position and my_way_home; not compared
+    # on basic, health_gathering_supreme, deadly_corridor and full levels.
+    ent_coef: float = 0.01
+    normalize_reward: bool = True
     warm_start: str | None = None  # model to start from when this level has none
     sound: bool = False  # screen + sound input, which needs a different policy
     extra_inputs: bool = False  # see envs/extra_inputs.py and with_extra_inputs below
@@ -230,8 +235,6 @@ ALL_LEVELS = [
         },
         run_name="ppo_deadly_corridor_shaped",
         skill=3,
-        ent_coef=0.01,
-        normalize_reward=True,
         warm_start="models/ppo_deadly_corridor.zip",
         description=(
             "Fight down a corridor of Zombieman/ShotgunGuy enemies to reach the far end. The "
@@ -253,8 +256,6 @@ ALL_LEVELS = [
             "kill_reward_bonus": 20.0,
             "hit_reward_bonus": 5.0,
         },
-        ent_coef=0.01,
-        normalize_reward=True,
         description=(
             "Player is fixed at the center of a room; enemies close in from all sides. "
             "TURN_LEFT/TURN_RIGHT/ATTACK only, no movement. Built-in +1/kill, -1 on death; kill "
@@ -274,8 +275,6 @@ ALL_LEVELS = [
             "kill_reward_bonus": 20.0,
             "hit_reward_bonus": 5.0,
         },
-        ent_coef=0.01,
-        normalize_reward=True,
         description=(
             "Same fixed-position defense as Defend the Center, but enemies approach from a line "
             "in front rather than surrounding the player, and there's no episode timeout - it "
@@ -297,8 +296,6 @@ ALL_LEVELS = [
             "game_reward_scale": 0.0,
             "health_pickup_bonus": 1.0,
         },
-        ent_coef=0.01,
-        normalize_reward=True,
         description=(
             "Pure survival: the floor is acid and drains health continuously, medkits spawn "
             "around one open room. TURN/MOVE_FORWARD only, no combat. Training pays only for "
@@ -321,8 +318,6 @@ ALL_LEVELS = [
             "game_reward_scale": 0.0,
             "health_pickup_bonus": 1.0,
         },
-        ent_coef=0.01,
-        normalize_reward=True,
         warm_start="models/latest/ppo_health_gathering.zip",
         description=(
             "Same objective as Health Gathering, but on a maze layout - medkits must be actively "
@@ -376,8 +371,6 @@ ALL_LEVELS = [
         rewards={
             "damage_taken_penalty": 0.5,
         },
-        ent_coef=0.01,
-        normalize_reward=True,
         description=(
             "Pure dodging: monsters at the far wall lob fireballs, player can only "
             "MOVE_LEFT/MOVE_RIGHT (no weapon, no turning). Reward is survival time; "

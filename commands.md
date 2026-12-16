@@ -89,12 +89,10 @@ Useful flags:
 ```powershell
 python train.py basic --seed 0                        # a repeatable run
 python train.py deadly_corridor --kill-reward-bonus 30  # change a reward-shaping value
-python train.py my_way_home --ent-coef 0.01 --normalize-reward  # settings that helped on most levels
 ```
-Those last two settings are already on for `deadly_corridor`, `defend_the_center`,
-`defend_the_line`, `take_cover`, `health_gathering` and `health_gathering_supreme`. They
-only take full effect on a new model: one you continue keeps the reward scaling it was
-trained with.
+Every level trains with an entropy bonus and reward normalization, which helped on most levels.
+To go without them, add `--ent-coef 0 --no-normalize-reward`. A model you
+continue keeps the reward scaling it was trained with, so the second flag only affects new models.
 
 ## 5. Watch training progress (TensorBoard)
 

@@ -49,11 +49,11 @@
   "basic_audio": {
     "model": {
       "episodes": 100,
-      "hash": "02e16eadf6d2f2fc",
-      "measured": "2026-12-15",
-      "score": -84.11,
+      "hash": "fb9fa5b5afa058b5",
+      "measured": "2026-12-16",
+      "score": -7.2,
       "seed": 5000,
-      "std_error": 23.95
+      "std_error": 17.86
     },
     "simple": {
       "ATTACK": {
@@ -359,13 +359,12 @@
   "rocket_basic": {
     "model": {
       "episodes": 100,
-      "hash": "e629402b846dfc9a",
-      "measured": "2026-12-15",
-      "score": -259.8,
+      "hash": "4cd9f79d1bc558c5",
+      "measured": "2026-12-16",
+      "score": 69.48,
       "seed": 5000,
-      "std_error": 10.97
+      "std_error": 0.68
     },
-    "note": "The saved model is a copy of simpler_basic's; rocket_basic itself was never trained.",
     "simple": {
       "ATTACK": {
         "episodes": 100,
@@ -407,11 +406,11 @@
   "simpler_basic": {
     "model": {
       "episodes": 100,
-      "hash": "e629402b846dfc9a",
-      "measured": "2026-12-15",
-      "score": -48.04,
+      "hash": "16f2ab6bcdf3e6fd",
+      "measured": "2026-12-16",
+      "score": 88.24,
       "seed": 5000,
-      "std_error": 18.64
+      "std_error": 0.91
     },
     "simple": {
       "ATTACK": {
