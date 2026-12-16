@@ -54,6 +54,7 @@ saves to `models/latest/ppo_basic.zip` about every 10k steps.
   rewards, and the best one so far is saved in `models/best/` (see section 7 to restore it).
 - **Run only one training script at a time.** Each one starts 12 worker processes, and
   two at once fight over the 8 CPU cores.
+- **Have about 5 GB of memory free first.** Closing the browser helps.
 - If a game engine gets stuck while starting, the run prints an error after 30 seconds and
   restarts its workers by itself, up to 3 times. You don't need to do anything.
 
@@ -88,7 +89,12 @@ Useful flags:
 ```powershell
 python train.py basic --seed 0                        # a repeatable run
 python train.py deadly_corridor --kill-reward-bonus 30  # change a reward-shaping value
+python train.py my_way_home --ent-coef 0.01 --normalize-reward  # settings that helped on most levels
 ```
+Those last two settings are already on for `deadly_corridor`, `defend_the_center`,
+`defend_the_line`, `take_cover`, `health_gathering` and `health_gathering_supreme`. They
+only take full effect on a new model: one you continue keeps the reward scaling it was
+trained with.
 
 ## 5. Watch training progress (TensorBoard)
 
@@ -124,6 +130,7 @@ score table:
 ```powershell
 python watch_all.py --list          # show which levels have a model
 python watch_all.py --episodes 3
+python watch_all.py --levels deadly_corridor,take_cover   # only these levels
 ```
 
 ## 7. Extras
@@ -149,7 +156,7 @@ python visualize_cnn_vision.py --scenario basic --warmup-steps 4
 # (never touches models/latest/)
 python ablation.py --scenario deadly_corridor --timesteps 20000
 
-# Run the tests
+# Run the tests (GitHub also runs them on every pull request)
 python -m unittest discover -s tests -t .
 ```
 

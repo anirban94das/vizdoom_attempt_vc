@@ -77,8 +77,8 @@ Also note the low resolution: 84×84 grayscale after downscaling from 160×120. 
 
 These were predictions, written before any images were made. For the first two levels, see "First results" below:
 
-- **`deadly_corridor` (collapsed policy):** this agent learned never to shoot and to run through the monsters' crossfire (see "A lesson in reward hacking" in `README_V_4_noobs.md`). If it isn't aiming, its actor saliency should sit on **corridor geometry** (walls, the vanishing point) rather than on enemies. Comparing it against a retrained agent that does shoot would make the reward hack visible in a picture.
-- **`defend_the_line`:** an agent that kills ~11 enemies per round should show actor saliency **on approaching enemies**, and the ATTACK probability should collapse when an enemy is occluded.
+- **`deadly_corridor` (collapsed policy):** this agent learned never to shoot and to run through the monsters' crossfire (see "A lesson in reward hacking" in `README_V_4_noobs.md`). If it isn't aiming, its actor saliency should sit on **corridor geometry** (walls, the vanishing point) rather than on enemies. Comparing it against a retrained agent that does shoot would make the reward hack visible in a picture. Such an agent exists since 2026-12-16 (about 5 kills per episode), but its images haven't been made yet.
+- **`defend_the_line`:** an agent that kills ~11 enemies per round (the model at the time) should show actor saliency **on approaching enemies**, and the ATTACK probability should collapse when an enemy is occluded.
 - **`health_gathering`:** the value map should light up around **medkits**, and possibly the health number on the HUD. That would be a sign the network has learned to read the status bar, which is exactly what Future enhancement #6 (the HUD vector) would make unnecessary.
 - **Feature evolution (Zeiler & Fergus's training-time experiment):** run the same visualizations on exported snapshots from early and late in training (`export_model.py`) to see when enemy detectors appear.
 
@@ -113,7 +113,7 @@ With the same seed and model, the captured frame is reproducible. Verified 2026-
 The generated images are in `docs/cnn_vision/<level>/` and explained in `README.md` → "What the CNN sees". In short:
 - **basic:** the decision to move depends on the monster's position.
 - **defend_the_line** (the earlier model that only fired, not the one retrained on 2026-12-16)**:** ATTACK depends on the band where enemies stand.
-- **The collapsed deadly_corridor model:** outputs MOVE_FORWARD with P=1.000, and hiding any part of the frame barely changes it. The prediction above (that it would look at walls instead of enemies) turned out to be an understatement: it barely looks at anything. (This is the ~2M-step model from before the 2026-12-11 retrain, which also ended up never shooting.)
+- **The collapsed deadly_corridor model:** outputs MOVE_FORWARD with P=1.000, and hiding any part of the frame barely changes it. The prediction above (that it would look at walls instead of enemies) turned out to be an understatement: it barely looks at anything. (This is the ~2M-step model from before the 2026-12-11 retrain, which also ended up never shooting. The model saved since 2026-12-16 does shoot.)
 
 ---
 

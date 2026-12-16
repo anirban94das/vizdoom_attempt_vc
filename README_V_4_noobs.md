@@ -27,13 +27,13 @@ This came up early in the project and was deliberately ruled out: ViZDoom needs 
 
 Every single-player ViZDoom training scenario is implemented, each with its own model:
 
-- **Trained and working:** `basic` (one room, one monster — it scores about 88, while mashing random buttons scores about -60) and `health_gathering` (grab medkits, survive an acid floor — it now gets the maximum score).
+- **Trained and working:** `basic` (one room, one monster — it scores about 88, while mashing random buttons scores about -60) and `health_gathering` (grab medkits, survive an acid floor — it averages about 2,082 points, and the most possible is 2,100).
 - **Trained, and past its one trick:** `defend_the_line` (stand your ground and shoot what comes at you). The first agent only ever held down the fire button and got about 11 kills per round. With two of the changes that helped `health_gathering` (staying curious and shrinking the numbers), three fresh agents learned to turn as well and got about 19 to 21 kills. Those settings are now the default, and the best of the three is the saved agent.
 - **Trained, and now it fights:** `deadly_corridor` (corridor full of enemies). Its built-in reward is topped up with **reward shaping**: bonus points for hits, kills, exploring and picking up weapons. The first agents never fired a shot (see "A lesson in reward hacking" below). With better-balanced rewards, it now kills about five enemies per round on its way through.
 - **Trained, with room to improve:** `defend_the_center` (stand your ground, turn and shoot) gets about 9 kills per round but only ever turns one way. `take_cover` (pure dodging) survives more than three times as long as mashing random buttons.
 - **Barely trained, and no better than simple play yet:** `simpler_basic` and `basic_audio` (the network gets *sound* as well as pixels — it only had a short ~50k-step run, which proved the sound part works on this PC but was too short to learn anything). `rocket_basic` hasn't really been trained at all.
 - **Learning, not finished:** `health_gathering_supreme` (the same medkit hunt in a harder maze). After twice the usual training, three runs averaged about 1,350 to 1,660, and the best one was picked to keep. Standing still scores 284, the agent from the easier level scores 659 here without extra practice, and surviving to the time limit scores about 2,100. Even the best agent only manages that in 14 of 100 games: it keeps moving, but often runs out of health before it finds the next medkit.
-- **Tried, no saved agent yet:** `predict_position` (lead a moving target with one rocket) hits about half the time. `my_way_home` (find your way out of a maze) isn't solved, probably because the network can't remember where it has been.
+- **Tried, no saved agent yet:** `predict_position` (lead a moving target with one rocket) gets its monster in about 58 of 100 rounds. Random button mashing manages 11. `my_way_home` (find your way out of a maze) isn't solved, probably because the network can't remember where it has been.
 - **Actual DOOM levels (also still to be trained):** `train.py doom_E1M1` (or any map up to `E4M9` / `MAP32`) trains on real game maps. Out of the box it uses Freedoom (free, bundled with vizdoom); if you own DOOM/DOOM II, drop `doom.wad`/`doom2.wad` into `wads/` and they're used automatically.
 
 Reward shaping is per-level: each level's entry in `levels.py` turns on only the bonuses that match its objective (e.g. exploration bonus for the maze levels, pay only for medkits in the two `health_gathering` levels, nothing at all for `basic`). Every knob is editable in the UI or via CLI flags.
@@ -46,7 +46,7 @@ What was going on: the game's kill counter counts *every* monster that dies, inc
 
 The fix: a kill now only counts if the agent itself damaged something in the second before it. The training logs show both numbers — `kills` (everything that died) and `credited_kills` (what the agent actually did) — so a gap between them is easy to spot.
 
-Closing the loophole wasn't enough, though. Retrained from scratch in December 2026, the agent again ended up never shooting. So we tested a "player" that does nothing but hold the forward key: it scores about 1,039 points, while pressing random buttons scores about -43. A kill is only worth 20. In other words, running past everyone may simply be the best-paid strategy we've offered. So we changed the rewards: running forward now pays a tenth as much, and a kill pays 50. Three fresh agents trained that way killed four or five enemies per round, and two of them also got further down the corridor than any agent that only ran. Paying for the right thing fixed it.
+Closing the loophole wasn't enough, though. Retrained from scratch in December 2026, the agent again ended up never shooting. So we tested a "player" that does nothing but hold the forward key: it scores about 1,039 points, while pressing random buttons scores about -43. A kill was only worth 20. In other words, running past everyone was the best-paid strategy we had offered. So we changed the rewards: running forward now pays a tenth as much, and a kill pays 50. Three fresh agents trained that way killed four or five enemies per round, and two of them also got further down the corridor than any agent that only ran. Paying for the right thing fixed it.
 
 ### A lesson in doing nothing
 
@@ -109,7 +109,7 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 - `train_ui.py`'s "Visualize Model" button draws a picture of the network's architecture (layers/shapes) straight from the trained model, not part of training itself
 - `visualize_cnn_vision.py` — makes pictures of which parts of the screen the network pays attention to (see "What the CNN sees" in `README.md`)
 - `results.py` — a table comparing each agent with players that have no skill at all
-- `tests/` — automatic checks for the training code: `python -m unittest discover -s tests -t .`
+- `tests/` — automatic checks for the training code: `python -m unittest discover -s tests -t .`. GitHub also runs them on every pull request
 - `models/latest/` — the one live model file per level (not included when you download the project from GitHub, so train a level or import a model first); `models/best/` — the best-scoring one so far; `models/backups/` — what Import replaced; `exports/` — default Export destination
 - `wads/` — where to put `doom.wad` / `doom2.wad` if you own them (Freedoom is the built-in fallback)
 - `CLAUDE.md` — much deeper technical writeup (gotchas already solved, performance tuning already applied, exact file responsibilities) if you want to go further

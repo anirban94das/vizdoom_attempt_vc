@@ -24,7 +24,7 @@ All 12 single-player scenarios and full-game levels are **implemented**; trainin
 
 These are game scores without bonus rewards, over the same 100 episodes for every player. Numbers elsewhere in this file can differ a little because they come from other episodes: the `health_gathering_supreme` model scored 1664 on one set and 1565 on this one. `python results.py` prints the current table (see Usage). In more detail:
 
-- **Trained and performing well:** `basic` (single room, one monster) and `health_gathering` (survives to the time limit, the maximum score of 2100). Three 300k-step runs of `health_gathering` scored 2009, 2100 and 2100, using three changes together: paying only for medkits, reward normalization and an entropy bonus. The medkit reward hasn't been tested without the other two.
+- **Trained and performing well:** `basic` (single room, one monster) and `health_gathering` (nearly always survives to the time limit: 2082 on average over 100 episodes, out of a maximum of 2100). Three 300k-step runs of `health_gathering` scored 2009, 2100 and 2100 over 20 episodes, using three changes together: paying only for medkits, reward normalization and an entropy bonus. The medkit reward hasn't been tested without the other two.
 - **Trained, with caveats:**
   - `health_gathering_supreme`: clearly learned, not solved. Starting from the `health_gathering` model, three runs of 600k steps scored 1433, 1664 and 1351 (game score, 100 episodes each; 1442, 1256 and 944 after the first 300k). The 1664 model was picked as the one to keep. For comparison, over 20 episodes: the starting model 659, random actions 325, doing nothing 284. Surviving to the time limit scores about 2100, and even the best model manages that in only 14 of 100 episodes.
   - `defend_the_line`: **now does more than hold down fire.** Three 300k-step runs with an entropy bonus and reward normalization (now this level's defaults) scored 19.43, 17.73 and 19.61 (game score, 100 episodes each) and land about twice as many hits as only pressing ATTACK. With the old settings, all three runs scored 10.58, exactly what only pressing ATTACK gets; random actions get 7.36. The 19.61 model was picked as the one to keep.
@@ -33,7 +33,7 @@ These are game scores without bonus rewards, over the same 100 episodes for ever
   - `take_cover`: survives far longer than random play, but runs differ a lot. With the same two changes (now the defaults): 1232, 589 and 662; without them 369, 240 and 244. The best one is the saved model.
   - `simpler_basic` trained for only 40,000 of its 100,000 steps and scores no better than random play. `rocket_basic` has never been trained: on the development machine its model file is a copy of the `simpler_basic` one. Before training `rocket_basic`, move `models/latest/ppo_rocket_basic.zip` away, or training will continue from that copy.
   - `basic_audio` (screen+sound observation) ran ~50k steps — enough to confirm OpenAL works on this machine, not enough to learn: it scores exactly what only pressing ATTACK does (-84.1 over 100 episodes).
-- **Tried, no saved model yet** (300k steps, three runs per setup, 2026-12-16): `predict_position` hits with about half its rockets either way (about 0.5; random 0.04), and `my_way_home` isn't solved (best run 0.58, the others at or below 0; random -0.03).
+- **Tried, no saved model yet** (300k steps, three runs per setup, 2026-12-16): `predict_position` kills its monster in about 58 of 100 episodes either way (score about 0.5; random play 11 of 100, score 0.04), and `my_way_home` isn't solved (best run 0.58, the others at or below 0; random -0.03).
 - **Implemented, not yet trained:** all full DOOM / DOOM II levels.
 
 Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `train.py doom_<MAP>`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
@@ -81,14 +81,14 @@ How to read them:
 <img src="docs/cnn_vision/defend_the_line/occlusion.png" width="720">
 <img src="docs/cnn_vision/defend_the_line/saliency_action.png" width="480">
 
-**deadly_corridor (an earlier, collapsed model)** — two enemies are right in front of it, and the agent still picks MOVE_FORWARD with P=1.000. Hiding any part of the frame barely changes that: the largest drop is 0.18, at one small spot next to an enemy. The other actions' panels are around 1e-11, which is numerical noise drawn at an autoscaled colour range. The policy is saturated: it no longer responds to what's on screen. That's the reward hack described under Known gotchas, as a picture. (These images show the earlier ~2M-step model, not the 2026-12-11 retrain that replaced it in `models/latest/`.)
+**deadly_corridor (an earlier, collapsed model)** — two enemies are right in front of it, and the agent still picks MOVE_FORWARD with P=1.000. Hiding any part of the frame barely changes that: the largest drop is 0.18, at one small spot next to an enemy. The other actions' panels are around 1e-11, which is numerical noise drawn at an autoscaled colour range. The policy is saturated: it no longer responds to what's on screen. That's the reward hack described under Known gotchas, as a picture. (These images show the ~2M-step model from before 2026-12-11. The saved model is now one that fights, and has no images yet.)
 
 <img src="docs/cnn_vision/deadly_corridor/occlusion.png" width="720">
 <img src="docs/cnn_vision/deadly_corridor/saliency_action.png" width="480">
 
 Each `docs/cnn_vision/<level>/` folder also holds a layer-3 deconvnet reconstruction (`deconv_layer2_ch*.png`). It shows which input pixels drive that layer's most active feature map.
 
-To regenerate, run `visualize_cnn_vision.py` from the repo root:
+To make new images from the models you have now, run `visualize_cnn_vision.py` from the repo root. This overwrites the images above, so update their captions too:
 
 ```powershell
 python visualize_cnn_vision.py --scenario basic --warmup-steps 4
@@ -258,6 +258,8 @@ Run the tests (CPU only; one test starts a single ViZDoom engine):
 python -m unittest discover -s tests -t .
 ```
 
+GitHub also runs them on every pull request and on `main` (`.github/workflows/tests.yml`).
+
 ### Auto-resume
 
 `train.py` checks for the level's single fixed model file under `models/latest/` on startup and resumes from it with `PPO.load` if present, otherwise starts fresh (or from a configured warm-start — see below). There are no step-numbered checkpoints to manage — `training_utils.OverwriteCheckpointCallback` saves to that same fixed path roughly every 10k timesteps, replacing it atomically (written to a temporary file, then renamed), so exactly one file per scenario exists there, it's always current, and stopping mid-save can't corrupt it. The learning rate anneals afresh over each run, resumed or not. Separately, the model with the best unshaped eval score so far is kept at `models/best/<same name>.zip`; to go back to it after a collapse, run e.g. `python import_model.py models/best/ppo_basic.zip --scenario basic`. The first evaluation comes after ~50k steps, so a level has no best model until it has trained that long with the current code. Check the score in the matching `.json` before restoring one: on 2026-12-15 the only best model on the development machine was a `health_gathering` one scoring 284, which is the stand-still score, while `models/latest/` holds the 2100 one. That record came from 5 episodes, so the next `health_gathering` run's first evaluation renames it and starts a new 20-episode record. To force a from-scratch run, delete that scenario's file under `models/latest/` first. An imported model replaces that same file, so training and watching pick it up automatically.
@@ -316,6 +318,7 @@ training_utils.py                 OverwriteCheckpointCallback (single-file
                                    Also atomic_save + BestModelKeeper (models/best/)
 envs/launch.py                    Starts game engines one at a time, with a
                                    timeout and automatic worker restart
+.github/workflows/tests.yml       Runs the tests on GitHub for every pull request
 tests/                            Tests for the training code, game launching,
                                    levels, rewards, reward normalization, extra
                                    inputs and the UI's buttons
@@ -346,7 +349,8 @@ models/latest/                    The single actively-trained model per
 models/best/                      Best unshaped-eval model per scenario + its score
                                    (.json); created by the first evaluation
 models/backups/                   Timestamped copies of models replaced by an
-                                   import, plus a few manual copies (gitignored)
+                                   import, plus manual copies and the models from
+                                   the 2026-12-16 tests (gitignored)
 exports/                          Default destination for export_model.py
                                    (gitignored)
 logs/tensorboard/                 TensorBoard logs (all scenarios side by side)
@@ -424,7 +428,7 @@ The 2231 model is the saved one. Don't resume a model from before this change: i
 
 ## Future enhancements (1-3 and 10-12 done, 6 built but unproven, rest ideas)
 
-Candidate next steps once the remaining scenarios have trained, roughly in value-per-effort order. See `CLAUDE.md` → "Future enhancements" for the fuller reasoning behind each.
+Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Future enhancements" for the fuller reasoning behind each.
 
 | # | Idea | Why |
 |---|---|---|
