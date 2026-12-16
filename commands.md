@@ -94,6 +94,22 @@ Every level trains with an entropy bonus and reward normalization, which helped 
 To go without them, add `--ent-coef 0 --no-normalize-reward`. A model you
 continue keeps the reward scaling it was trained with, so the second flag only affects new models.
 
+### Teach an agent by playing yourself
+Play the level for 10 to 15 minutes. The keys are printed when it starts; `R` restarts an
+episode without saving it and `Esc` stops:
+```powershell
+python record_human.py my_way_home
+```
+Then let a new agent copy you, watch it, and train it further:
+```powershell
+python copy_human.py my_way_home
+python watch.py my_way_home --model models/human/ppo_my_way_home.zip
+python train.py my_way_home --from-human
+```
+`--from-human` only works while the level has no trained model in `models/latest/`. Recordings
+add up in `recordings/my_way_home/`, so you can play in several sessions. Delete a file to
+remove that episode.
+
 ## 5. Watch training progress (TensorBoard)
 
 In a second terminal, with the venv activated:

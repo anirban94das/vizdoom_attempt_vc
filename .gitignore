@@ -3,6 +3,8 @@
 /models/latest
 /models/best
 /models/backups
+/models/human
+/recordings
 /exports
 /logs/bench_worker_*.txt
 /models/*.zip

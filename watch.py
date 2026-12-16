@@ -3,6 +3,7 @@
     python watch.py basic
     python watch.py deadly_corridor --episodes 3 --skill 1
     python watch.py health_gathering --no-hd
+    python watch.py my_way_home --model models/human/ppo_my_way_home.zip
 
 Loads the newest saved model before every episode, so it can run next to
 train.py in a second terminal. The picture is large and smooth, which takes a
@@ -24,6 +25,7 @@ def main() -> None:
         "--skill", type=int, choices=range(1, 6),
         help="Doom difficulty; only for deadly_corridor and full levels (default 3).",
     )
+    parser.add_argument("--model", help="model file to watch (default: the level's trained one)")
     parser.add_argument(
         "--hd", action=argparse.BooleanOptionalAction, default=True,
         help="large, smooth picture from a second game (default: on, except for basic_audio)",
@@ -38,7 +40,7 @@ def main() -> None:
         make_env = partial(make_hd_env, args.level)
     run_watch(
         make_env,
-        args.level.model_path,
+        args.model or args.level.model_path,
         env_kwargs=args.level.skill_kwargs(args.skill),
         n_stack=args.level.n_stack,
         max_episodes=args.episodes,
