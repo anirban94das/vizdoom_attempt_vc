@@ -116,7 +116,7 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 
 ## What's next on the roadmap
 
-Every level except the full DOOM maps has now had at least one try. Two changes, staying curious and shrinking the numbers, have helped on most of them. Next come proper training runs for the small levels (`simpler_basic`, `rocket_basic` and `basic_audio`), and a memory for the maze in `my_way_home`. `python results.py` checks that each agent beats simple play. Then the big one: full DOOM levels (`E1M1` onward), which is also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
+Every level except `rocket_basic` and the full DOOM maps has now had at least one try. Two changes, staying curious and shrinking the numbers, have helped on most of them. Next come proper training runs for the small levels (`simpler_basic`, `rocket_basic` and `basic_audio`), and a memory for the maze in `my_way_home`. `python results.py` checks that each agent beats simple play. Then the big one: full DOOM levels (`E1M1` onward), which is also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
 
 ## Future enhancements (ideas on the shelf)
 
