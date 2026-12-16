@@ -58,6 +58,11 @@ class TrainCommandTest(unittest.TestCase):
         self.assertEqual((args.game_reward_scale, args.kill_reward_bonus), (0.1, 50.0))
         self.assertEqual((args.ent_coef, args.normalize_reward), (0.01, True))
 
+    def test_center_and_cover_use_the_settings_that_worked(self):
+        for level in ("defend_the_center", "take_cover"):
+            args = parse_args([level])
+            self.assertEqual((args.ent_coef, args.normalize_reward), (0.01, True), level)
+
     def test_defend_the_line_keeps_its_bonuses(self):
         args = parse_args(["defend_the_line"])
         self.assertEqual((args.kill_reward_bonus, args.hit_reward_bonus), (20.0, 5.0))

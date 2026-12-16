@@ -241,7 +241,9 @@ ALL_LEVELS = [
         ),
     ),
     # The player can't move, so leave the exploration bonus off: standing still is
-    # the goal here.
+    # the goal here. ent_coef and normalize_reward: unshaped means over 100 episodes
+    # (300k steps, seeds 0-2, 2026-12-16) were 4.84, 6.51 and 8.40 with them, and
+    # 3.61, 2.88 and 3.79 without. Only pressing ATTACK 0.17, random 0.07.
     Level(
         name="Defend the Center",
         key="defend_the_center",
@@ -251,6 +253,8 @@ ALL_LEVELS = [
             "kill_reward_bonus": 20.0,
             "hit_reward_bonus": 5.0,
         },
+        ent_coef=0.01,
+        normalize_reward=True,
         description=(
             "Player is fixed at the center of a room; enemies close in from all sides. "
             "TURN_LEFT/TURN_RIGHT/ATTACK only, no movement. Built-in +1/kill, -1 on death; kill "
@@ -361,7 +365,9 @@ ALL_LEVELS = [
         ),
     ),
     # No timeout, so the score is survival time. The penalty separates a near miss
-    # from a hit sooner than survival time can.
+    # from a hit sooner than survival time can. ent_coef and normalize_reward:
+    # unshaped means over 100 episodes (300k steps, seeds 0-2, 2026-12-16) were
+    # 1232, 589 and 662 with them, and 369, 240 and 244 without. Random 343.
     Level(
         name="Take Cover",
         key="take_cover",
@@ -370,6 +376,8 @@ ALL_LEVELS = [
         rewards={
             "damage_taken_penalty": 0.5,
         },
+        ent_coef=0.01,
+        normalize_reward=True,
         description=(
             "Pure dodging: monsters at the far wall lob fireballs, player can only "
             "MOVE_LEFT/MOVE_RIGHT (no weapon, no turning). Reward is survival time; "
