@@ -40,7 +40,8 @@ class Spaces(gym.Env):
 
 def new_agent(n_stack: int, n_actions: int, seed: int | None, device: str) -> PPO:
     env = DummyVecEnv([lambda: Spaces(n_stack, n_actions)])
-    return PPO("CnnPolicy", env, seed=seed, device=device)
+    # verbose is saved with the agent: train.py --from-human shows its progress.
+    return PPO("CnnPolicy", env, seed=seed, device=device, verbose=1)
 
 
 def examples(episodes: list[Episode], n_stack: int) -> tuple[th.Tensor, th.Tensor]:

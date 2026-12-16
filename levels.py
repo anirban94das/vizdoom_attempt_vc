@@ -329,13 +329,17 @@ ALL_LEVELS = [
     ),
     # The built-in reward is a single +1 for finding the vest, so without the
     # exploration bonus there is almost nothing to learn from early on.
+    # exploration_bonus_per_cell: finding the vest pays 1, so at 1.0 per patch of
+    # floor, wandering paid far more. Practice from three copies of a person
+    # (--from-human, 300k steps, 100 episodes): 0.98 / 0.96 / 0.97 with 0.01, and
+    # 0.48 / -0.15 / 0.47 with 1.0. Not tested from scratch or with _memory.
     Level(
         name="My Way Home",
         key="my_way_home",
         env_id="VizdoomMyWayHome-v1",
         timesteps=300_000,
         rewards={
-            "exploration_bonus_per_cell": 1.0,
+            "exploration_bonus_per_cell": 0.01,
         },
         description=(
             "Pure navigation: spawn in a random room of a small maze and find a green vest. "

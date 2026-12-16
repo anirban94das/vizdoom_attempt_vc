@@ -34,13 +34,15 @@ These are game scores without bonus rewards, over the same 100 episodes for ever
   - `take_cover`: survives far longer than random play, but runs differ a lot. With the same two changes (now the defaults): 1232, 589 and 662; without them 369, 240 and 244. The best one is the saved model.
   - `simpler_basic` and `rocket_basic`: solved in 100k steps on all three seeds with an entropy bonus and reward normalization (88.2, 88.2, 88.2 and 69.4, 69.4, 69.5 over 100 episodes). With the old settings, every run scored between -305 and -67. Those two settings are now the default for every level.
   - `basic_audio` (screen and sound): better, not solved. Two 100k-step runs with the same settings scored -10.1 and -7.2, where the old settings gave -84.1 three times, exactly what only pressing ATTACK gets. The scores vary a lot between episodes, so it only just beats random play (-59.8).
-- **Tried, no saved model yet** (300k steps, three runs per setup, 2026-12-16): `predict_position` kills its monster in about 58 of 100 episodes either way (score about 0.5; random play 11 of 100, score 0.04), and `my_way_home` isn't solved reliably (random play -0.03). Scores there over 100 episodes:
+- **Tried, no saved model yet** (300k steps, three runs per setup, 2026-12-16): `predict_position` kills its monster in about 58 of 100 episodes either way (score about 0.5; random play 11 of 100, score 0.04), and `my_way_home` is solved by learning from a person first, then training with a small exploration bonus (random play -0.03; the person scored 0.97 over 41 rounds). Scores there over 100 episodes:
 
   | Agent | Always its top choice | With its random choices |
   |---|---|---|
   | Best of six runs without a memory | 0.58 | 0.00 |
   | Three runs with a memory | -0.20, **0.68**, -0.15 | -0.04, -0.09, -0.13 |
-  | Three agents that only copied a person, no training yet | -0.05, 0.64, 0.51 | **0.44, 0.50, 0.52** |
+  | Three agents that only copied a person, no training yet | -0.05, 0.64, 0.51 | 0.44, 0.50, 0.52 |
+  | The same three after 300k steps, exploration bonus 1.0 | 0.48, -0.15, 0.47 | 0.08, -0.13, 0.02 |
+  | **The same three after 300k steps, exploration bonus 0.01 (now the default)** | **0.98, 0.96, 0.97** | **0.98, 0.98, 0.97** |
 - **Implemented, not yet trained:** all full DOOM / DOOM II levels.
 
 Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `train.py doom_<MAP>`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
@@ -55,7 +57,7 @@ Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_c
 |---|---|---|
 | `kill_reward_bonus` | Each kill the agent caused: a `KILLCOUNT` increment within ~1 s of the agent dealing damage (monster infighting doesn't count) | 20 (combat scenarios), 50 (`deadly_corridor`), 100 (`predict_position` — one shot/episode) |
 | `hit_reward_bonus` | Each `HITCOUNT` increment (landing a shot, not just a kill) | 5, or 25 for `predict_position` |
-| `exploration_bonus_per_cell` | First visit to each discretized position cell per episode | 1.0 (`deadly_corridor`, `my_way_home`, full levels) |
+| `exploration_bonus_per_cell` | First visit to each discretized position cell per episode | 1.0 (`deadly_corridor`, full levels), 0.01 (`my_way_home`) |
 | `weapon_pickup_bonus` | First acquisition of each `WEAPON0`–`9` slot per episode | 15 (`deadly_corridor`, full levels) |
 | `damage_dealt_bonus` | Each `DAMAGECOUNT` point (distinguishes solid hits from grazes) | off by default everywhere |
 | `damage_taken_penalty` | Each `DAMAGE_TAKEN` point (subtracted) | 0.5 (`take_cover`) |
@@ -520,7 +522,7 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs. **Planned for `doom_E1M1`**, not started: learn it backwards, from beside the exit switch to the real start. The plan is in `CLAUDE.md` → "Design note for item 5" | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
 | 6 | **Game-variable HUD vector alongside pixels** — **built, not yet shown to help**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage). Next: compare it with the screen-only version of the same level | Stops the CNN having to learn to read on-screen numbers |
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
-| 8 | **Learn from a human first** — **built, promising**: on `my_way_home`, copies of a person beat random play before any training (see Status). `record_human.py` (you play), `copy_human.py` (a new agent learns to press your buttons), then `train.py <level> --from-human` | Skips the random-wandering phase; most useful where the goal is hard to find by chance, like `my_way_home` |
+| 8 | **Learn from a human first** — **built, solved `my_way_home`**: six minutes of a person's play, then 300k steps of training (see Status). It didn't work on `deadly_corridor` (14 rounds) or `predict_position` (10 hits), where the copies only ran forward or did nothing. `record_human.py` (you play), `copy_human.py` (a new agent learns to press your buttons), then `train.py <level> --from-human` | Skips the random-wandering phase; most useful where the goal is hard to find by chance, like `my_way_home` |
 | 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), ~~results table~~ (**done**: `results.py`) | Keeps many experiments comparable |
 | 10 | ~~**Fix multi-worker stalls**~~ — done with a 1 ms Windows timer; a fresh benchmark confirmed `N_ENVS = 12` (14 didn't fit in memory) | About 2.8x faster training on `basic` |
 | 11 | ~~**Fix the multi-worker startup freeze**~~ — **done**: engines launch one at a time, with a timeout and automatic restart | A multi-worker run could hang before its first step |
