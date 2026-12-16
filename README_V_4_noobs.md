@@ -75,7 +75,7 @@ You can give it more by adding to the level's name:
 - **`_memory`**: a memory, so it can use things it saw earlier in the round.
 - **`basic_audio`** is a level of its own, where the agent also *hears* the game.
 
-`README.md` → "What the CNN sees" has heat maps of which parts of the picture an agent's decision depends on. `VISUALIZING_WHAT_THE_CNN_SEES.md` explains how they're made.
+`README.md` → "What the CNN sees" has heat maps of which parts of the picture an agent's decision depends on. One finding: put a plain grey square anywhere near eye level, and the `deadly_corridor` agent turns towards it and shoots, as if it were an enemy. `VISUALIZING_WHAT_THE_CNN_SEES.md` explains how they're made.
 
 ## What the network actually looks like
 

@@ -90,22 +90,37 @@ It never gets its position on the map, the score, or the large picture you see w
 Images of which parts of the screen an agent's decision depends on. They use the techniques from Zeiler & Fergus (2014) and Simonyan et al. (2013), described in [`VISUALIZING_WHAT_THE_CNN_SEES.md`](VISUALIZING_WHAT_THE_CNN_SEES.md). For each one, the **agent itself played** the level up to that frame, so it's a situation the agent actually reaches.
 
 How to read them:
-- **Occlusion sensitivity:** a grey 12×12 patch is slid across the frame, and each panel shows how much one action's probability drops when that spot is hidden. **Red = hiding this spot lowers that action's probability**, i.e. the decision depends on it. The last panel does the same for the value estimate (how much reward the agent expects).
+- **Occlusion sensitivity:** a grey 12×12 patch is slid across the frame, and each panel shows how much one action's probability drops when that spot is hidden. **Red = hiding this spot lowers that action's probability**, i.e. the decision depends on it. **Blue = covering this spot makes that action more likely.** Each panel has its own colour scale. The last panel does the same for the value estimate (how much reward the agent expects).
 - **Saliency:** the gradient of the chosen action's probability with respect to each pixel. Bright pixels are the ones where a small change would move the decision most.
 
 **basic** — the monster is right of center and the agent moves right (P=0.999). Hiding the monster, or the stretch of back wall to its left, is what removes that choice: it's lining up its shot from where the monster stands.
 
 <img src="docs/cnn_vision/basic/occlusion.png" width="720">
 
-**defend_the_line (an earlier model)** — these images are from 2026-12-11, before the retraining that taught it to turn as well as fire. Enemies approach in a row and the agent fires (ATTACK, P=0.89). The decision depends on the horizontal band the enemies stand in, and on the area just above it.
+**defend_the_line** — enemies stand in a row at the far end and the agent fires (ATTACK, P=0.81). The decision leans on the strip around and just above the enemies: hiding the most important spot drops ATTACK to 0.53, so no single spot settles it.
 
 <img src="docs/cnn_vision/defend_the_line/occlusion.png" width="720">
 <img src="docs/cnn_vision/defend_the_line/saliency_action.png" width="480">
 
-**deadly_corridor (an earlier, collapsed model)** — two enemies are right in front of it, and the agent still picks MOVE_FORWARD with P=1.000. Hiding any part of the frame barely changes that: the largest drop is 0.18, at one small spot next to an enemy. The other actions' panels are around 1e-11, which is numerical noise drawn at an autoscaled colour range. The policy is saturated: it no longer responds to what's on screen. That's the reward hack described under Known gotchas, as a picture. (These images show the ~2M-step model from before 2026-12-11. The saved model is now one that fights, and has no images yet.)
+**deadly_corridor** — a small bright figure, most likely an enemy, is straight ahead down the corridor, and the agent fires (ATTACK, P=0.74). The saliency map is brightest right around it.
 
 <img src="docs/cnn_vision/deadly_corridor/occlusion.png" width="720">
 <img src="docs/cnn_vision/deadly_corridor/saliency_action.png" width="480">
+
+The grey patch does more than hide things here: the agent seems to **treat it like an enemy and aim at it**. Strong blue means that putting the patch there makes the action much more likely:
+
+| Patch at eye level | What the agent then picks | Probability without the patch | With it |
+|---|---|---|---|
+| Left of center | TURN_LEFT | 0.00 | 0.98 |
+| Center | ATTACK | 0.74 | 1.00 |
+| Right of center | TURN_RIGHT | 0.02 | 1.00 |
+
+The same thing happened in all five frames tested (after 8, 20, 35, 50 and 70 steps), with probabilities of 0.98 or more each time. So this agent turns towards things and shoots when they're in the middle. It also shows that a plain grey block can fool it. The `defend_the_line` agent doesn't show this pattern.
+
+**deadly_corridor before the fix (an earlier, collapsed model)** — two enemies are right in front of it, and the agent still picks MOVE_FORWARD with P=1.000. Hiding any part of the frame barely changes that: the largest drop is 0.18, at one small spot next to an enemy. The other actions' panels are around 1e-11, which is numerical noise drawn at an autoscaled colour range. It hardly responds to what's on screen. That's the reward hack described under Known gotchas, as a picture. (This is the ~2M-step model from before 2026-12-11.)
+
+<img src="docs/cnn_vision/deadly_corridor_collapsed/occlusion.png" width="720">
+<img src="docs/cnn_vision/deadly_corridor_collapsed/saliency_action.png" width="480">
 
 Each `docs/cnn_vision/<level>/` folder also holds a layer-3 deconvnet reconstruction (`deconv_layer2_ch*.png`). It shows which input pixels drive that layer's most active feature map.
 
@@ -114,7 +129,7 @@ To make new images from the models you have now, run `visualize_cnn_vision.py` f
 ```powershell
 python visualize_cnn_vision.py --scenario basic --warmup-steps 4
 python visualize_cnn_vision.py --scenario defend_the_line --warmup-steps 30
-python visualize_cnn_vision.py --scenario deadly_corridor --warmup-steps 8
+python visualize_cnn_vision.py --scenario deadly_corridor --warmup-steps 20
 ```
 
 It writes to `docs/cnn_vision/<scenario>/` and prints which action the agent picks on that frame.
