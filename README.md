@@ -125,7 +125,7 @@ py -3.14 -m venv .venv
 pip install -r requirements.txt
 ```
 
-Installed and verified on this machine: Python 3.14.6, `vizdoom` 1.3.0, `gymnasium` 1.3.0, `torch` 2.12.1+cu130, `stable-baselines3` 2.9.0, on an AMD Ryzen 7 5800H (8 cores / 16 threads) with an NVIDIA RTX 3060 (6GB).
+Installed and verified on this machine: Python 3.14.6, `vizdoom` 1.3.0, `gymnasium` 1.3.0, `torch` 2.12.1+cu130, `stable-baselines3` 2.9.0, `sb3-contrib` 2.9.0, on an AMD Ryzen 7 5800H (8 cores / 16 threads) with an NVIDIA RTX 3060 (6GB).
 
 ## Usage
 
@@ -196,6 +196,13 @@ Add `_extra` to any level except `basic_audio` to also give the agent markings f
 ```powershell
 python train.py health_gathering_extra
 python watch.py health_gathering_extra
+```
+
+Add `_memory` to any level for an agent that remembers: an LSTM carries what it saw from step to step, for as long as the episode lasts (the usual agent only sees its last four frames). It also trains its own separate model, starting from scratch. It's meant for levels where the agent has to remember where it has been, like `my_way_home`, and hasn't been shown to help yet:
+
+```powershell
+python train.py my_way_home_memory
+python watch.py my_way_home_memory
 ```
 
 Watch training metrics live:
@@ -279,6 +286,8 @@ envs/reward_shaping.py            Opt-in reward bonuses + always-on episode
                                    stats
 envs/extra_inputs.py              Optional enemy/item markings and status
                                    numbers for <level>_extra
+agent_memory.py                   Agents with a memory (<level>_memory):
+                                   picks PPO or RecurrentPPO, loads either
 envs/hd_view.py                   The large second picture shown when watching
 envs/basic_audio_env.py           The one Dict-observation env: screen + raw
                                    audio waveform, for MultiInputPolicy
@@ -436,7 +445,7 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 1 | ~~**Unshaped eval callback**~~ — **done**, see `training_utils.UnshapedEvalCallback` above | `ep_rew_mean` measures shaped reward, so changing a knob moves it even when behavior doesn't; this gives a stable yardstick |
 | 2 | ~~**Shaping ablation harness**~~ — **done**, see `ablation.py` above | Replaces hand-tuning the knobs by trial and error |
 | 3 | ~~**Atari-style PPO hyperparameters**~~ — **done**, see `train_common.PPO_HYPERPARAMS` | SB3 defaults are tuned for low-dim MuJoCo tasks; with 12 envs they meant ~24.6k steps per update; now ~1.5k |
-| 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels — **planned next for `my_way_home`**, not started; the plan is in `CLAUDE.md` → "Design note for item 4" | Four stacked frames can't remember which corridor was already visited. Only one of six `my_way_home` runs without a memory scored well |
+| 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels — **built, being tested on `my_way_home`**: `<level>_memory` (see Usage); the test plan is in `CLAUDE.md` → "Design note for item 4" | Four stacked frames can't remember which corridor was already visited. Only one of six `my_way_home` runs without a memory scored well |
 | 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
 | 6 | **Game-variable HUD vector alongside pixels** — **built, not yet shown to help**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage). Next: compare it with the screen-only version of the same level | Stops the CNN having to learn to read on-screen numbers |
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |

@@ -45,9 +45,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from stable_baselines3 import PPO
-
 import train_common
+from agent_memory import load_agent
 from levels import KEYS_HELP, get_level
 from training_utils import evaluate_unshaped
 
@@ -130,7 +129,7 @@ def run_ablation(
             save_best=False,
         )
 
-        model = PPO.load(model_path, device="cuda")
+        model = load_agent(model_path, device="cuda")
         final = evaluate_unshaped(
             model, level.make_env, unshaped_env_kwargs, n_stack=level.n_stack, n_episodes=eval_episodes
         )

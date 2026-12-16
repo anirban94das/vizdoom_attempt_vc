@@ -80,6 +80,7 @@ class Level:
     warm_start: str | None = None  # model to start from when this level has none
     sound: bool = False  # screen + sound input, which needs a different policy
     extra_inputs: bool = False  # see envs/extra_inputs.py and with_extra_inputs below
+    memory: bool = False  # see agent_memory.py and with_memory below
 
     @property
     def model_path(self) -> str:
@@ -97,7 +98,8 @@ class Level:
 
     @property
     def policy(self) -> str:
-        return "MultiInputPolicy" if self.sound or self.extra_inputs else "CnnPolicy"
+        inputs = "MultiInput" if self.sound or self.extra_inputs else "Cnn"
+        return f"{inputs}LstmPolicy" if self.memory else f"{inputs}Policy"
 
     @property
     def n_stack(self) -> int:
@@ -406,7 +408,7 @@ def with_extra_inputs(level: Level) -> Level:
     """The same level, with item/enemy markings and status numbers added to what
     the agent sees. It's a different network, so it has its own model file and
     can't start from a screen-only model."""
-    if level.sound or level.extra_inputs:
+    if level.sound or level.extra_inputs or level.memory:
         raise ValueError(f"{level.key} can't have extra inputs")
     return replace(
         level,
@@ -418,10 +420,29 @@ def with_extra_inputs(level: Level) -> Level:
     )
 
 
+def with_memory(level: Level) -> Level:
+    """The same level, for an agent that remembers what it saw earlier in the
+    episode. It's a different network, so it has its own model file and can't
+    start from a model without a memory."""
+    if level.memory:
+        raise ValueError(f"{level.key} already has a memory")
+    return replace(
+        level,
+        name=f"{level.name} + memory",
+        key=f"{level.key}_memory",
+        run_name=f"{Path(level.model_path).stem}_memory",
+        warm_start=None,
+        memory=True,
+    )
+
+
 def get_level(key: str) -> Level:
     """The level for a command-line key. doom_<MAP> works for every DOOM and
-    DOOM II map, not only the ones listed above, and <level>_extra gives any
-    level the extra inputs."""
+    DOOM II map, not only the ones listed above, <level>_extra gives any
+    level the extra inputs, and <level>_memory an agent with a memory. For both,
+    use <level>_extra_memory."""
+    if key.endswith("_memory"):
+        return with_memory(get_level(key.removesuffix("_memory")))
     if key.endswith("_extra"):
         return with_extra_inputs(get_level(key.removesuffix("_extra")))
     for level in ALL_LEVELS:
@@ -435,7 +456,8 @@ def get_level(key: str) -> Level:
 
 KEYS_HELP = ", ".join(lv.key for lv in ALL_LEVELS if not lv.map_id) + (
     ", or doom_<MAP> for a full level (doom_E1M1..doom_E4M9, doom_MAP01..doom_MAP32)"
-    ". Add _extra to any except basic_audio for the extra inputs"
+    ". Add _extra to any except basic_audio for the extra inputs, "
+    "and _memory to any for an agent that remembers"
 )
 
 

@@ -287,7 +287,7 @@ class WatchSpeedTest(TempDirTest):
         model.predict.return_value = ([0], None)
         with (
             mock.patch.object(train_common, "DummyVecEnv", return_value=games),
-            mock.patch.object(train_common.PPO, "load", return_value=model),
+            mock.patch.object(train_common, "load_agent", return_value=model),
             mock.patch.object(train_common.time, "perf_counter", side_effect=[5.0, 5.01, 6.0, 6.5]),
             mock.patch.object(train_common.time, "sleep") as sleep,
         ):
@@ -307,7 +307,7 @@ class AblationSettingsTest(TempDirTest):
         with (
             mock.patch("sys.argv", command),
             mock.patch.object(train_common, "run_training") as run,
-            mock.patch.object(ablation.PPO, "load"),
+            mock.patch.object(ablation, "load_agent"),
             mock.patch.object(ablation, "evaluate_unshaped", return_value={"mean_reward": 0.0}),
         ):
             ablation.main()

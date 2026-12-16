@@ -43,10 +43,12 @@ from pathlib import Path
 from typing import Callable
 
 from stable_baselines3 import PPO
+from stable_baselines3.common.base_class import BaseAlgorithm
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnv, VecFrameStack
 
+from agent_memory import agent_class, load_agent
 from envs.launch import launch_workers
 from levels import REWARD_KNOBS
 from reward_norm import attach_reward_stats, wrap_reward_normalization
@@ -227,9 +229,9 @@ def make_model(
     ent_coef: float,
     target_kl: float | None,
     seed: int | None,
-) -> PPO:
+) -> BaseAlgorithm:
     """The agent to train: loaded from start_path, or new if start is "fresh"
-    (see choose_start)."""
+    (see choose_start). An Lstm policy gives it a memory (agent_memory.py)."""
     settings = dict(
         device="cuda",
         tensorboard_log="logs/tensorboard",
@@ -240,10 +242,10 @@ def make_model(
     )
     if start == "fresh":
         print("Starting from a fresh policy")
-        model = PPO(policy, vec_env, verbose=1, **settings)
+        model = agent_class(memory="Lstm" in policy)(policy, vec_env, verbose=1, **settings)
     else:
         print(f"{'Resuming from' if start == 'resume' else 'Warm-starting from'}: {start_path}")
-        model = PPO.load(start_path, env=vec_env, **settings)
+        model = load_agent(start_path, env=vec_env, **settings)
         if start == "resume":
             restart_lr_schedule(model, total_timesteps)
     attach_reward_stats(model, vec_env)
@@ -368,15 +370,16 @@ def run_watch(
                     "first save_freq interval."
                 )
             print(f"Loading {model_path}", flush=True)
-            model = PPO.load(model_path, env=vec_env, device="cuda")
+            model = load_agent(model_path, env=vec_env, device="cuda")
 
             obs = vec_env.reset()
+            memory = None  # see agent_memory.py
             done = False
             ep_reward = 0.0
             stats: dict = {}
             while not done:
                 step_start = time.perf_counter()
-                action, _ = model.predict(obs, deterministic=True)
+                action, memory = model.predict(obs, state=memory, deterministic=True)
                 obs, reward, dones, infos = vec_env.step(action)
                 ep_reward += float(reward[0])
                 done = dones[0]

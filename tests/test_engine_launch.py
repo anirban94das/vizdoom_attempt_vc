@@ -136,7 +136,7 @@ class EvalSeedTest(unittest.TestCase):
     def test_random_choices_repeat_and_leave_training_alone(self):
         model, choices = mock.Mock(), []
 
-        def predict(obs, deterministic):
+        def predict(obs, state, deterministic):
             self.assertFalse(deterministic)
             choices.append(th.rand(1).item())
             return np.array([0]), None

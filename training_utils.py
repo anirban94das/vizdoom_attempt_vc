@@ -268,11 +268,14 @@ def evaluate_unshaped(
             th.manual_seed(seed)
             for _ in range(n_episodes):
                 obs = vec_env.reset()
+                memory = None  # see agent_memory.py
                 done = False
                 ep_reward = 0.0
                 ep_stats: dict = {}
                 while not done:
-                    action, _ = model.predict(obs, deterministic=deterministic)
+                    action, memory = model.predict(
+                        obs, state=memory, deterministic=deterministic
+                    )
                     obs, reward, dones, infos = vec_env.step(action)
                     ep_reward += float(reward[0])
                     done = bool(dones[0])
