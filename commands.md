@@ -54,7 +54,7 @@ saves to `models/latest/ppo_basic.zip` about every 10k steps.
   rewards, and the best one so far is saved in `models/best/` (see section 7 to restore it).
 - **Run only one training script at a time.** Each one starts 12 worker processes, and
   two at once fight over the 8 CPU cores.
-- **Have about 5 GB of memory free first.** Closing the browser helps.
+- **Have about 3 GB of memory free first.** Training takes about 2 GB of it.
 - If a game engine gets stuck while starting, the run prints an error after 30 seconds and
   restarts its workers by itself, up to 3 times. You don't need to do anything.
 

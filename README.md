@@ -291,6 +291,8 @@ train_common.py                   Shared runner: vec-env +
                                    callbacks + auto-resume/warm-start/fresh
                                    logic (run_training), learning-rate schedule,
                                    watch loop (run_watch)
+game_workers.py, envs/worker.py   The 12 parallel training games, in processes
+                                   that don't load PyTorch
 reward_norm.py                    Optional reward normalization (--normalize-reward);
                                    its statistics are saved inside the model zip
 levels.py                         Every level in one record each: game, rewards,
@@ -393,7 +395,7 @@ The 2231 model is the saved one. Don't resume a model from before this change: i
 
 ## Performance notes
 
-- Envs run via `SubprocVecEnv` (one ViZDoom instance per OS process) rather than the sequential `DummyVecEnv` default — ViZDoom's engine step is CPU-bound (software rendering), so this is meant to parallelize it across cores (this relies on the 1 ms Windows timer fix; see Known gotchas). `N_ENVS = 12` (in `train_common.py`) on this machine's 8-core/16-thread CPU. Real training on `health_gathering` ran at about 775 steps/s with 8 games, 800 with 10 and 910 with 12 (2026-12-16, at least two runs each). 12 games need about 5 GB of free memory, and 14 didn't fit. Throughput is capped more by physical cores than logical ones, and 14 hit a startup race.
+- Envs run via `SubprocVecEnv` (one ViZDoom instance per OS process) rather than the sequential `DummyVecEnv` default — ViZDoom's engine step is CPU-bound (software rendering), so this is meant to parallelize it across cores (this relies on the 1 ms Windows timer fix; see Known gotchas). `N_ENVS = 12` (in `train_common.py`) on this machine's 8-core/16-thread CPU. Real training on `health_gathering` ran at about 775 steps/s with 8 games, 800 with 10 and 910 with 12 (2026-12-16, at least two runs each). 12 games now take about 2 GB of free memory (see `game_workers.py`). They took about 6 GB when that was measured, and 14 didn't fit. Throughput is capped more by physical cores than logical ones, and 14 hit a startup race.
 - **Never run two training scripts at the same time** — each spawns its own `N_ENVS` `SubprocVecEnv` workers, and running two oversubscribes this machine's 8 physical cores.
 - `frame_skip=4` — the policy acts once every 4 engine ticks rather than every tick, matching standard Atari/ViZDoom RL practice.
 - Native render resolution is forced down to `RES_160X120` since the pipeline resizes to 84x84 anyway — no reason to make the software rasterizer draw 4x more pixels per step across every parallel worker.
@@ -427,7 +429,7 @@ The 2231 model is the saved one. Don't resume a model from before this change: i
 - **ViZDoom crashes at 1280x960 and 1600x1200.** With version 1.3.0 on this machine, `DoomGame.init()` ends the whole process at those sizes, with no Python error. Watching uses at most 1024x768 (`envs/hd_view.py`).
 - **Stopping mid-save could destroy the only checkpoint, and a collapsed policy overwrote the good one (fixed 2026-12-15).** Saves are now atomic, and `models/best/` keeps the best-scoring model separately.
 
-## Future enhancements (1-3 and 10-12 done, 6 built but unproven, rest ideas)
+## Future enhancements (1-3 and 10-13 done, 6 built but unproven, rest ideas)
 
 Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Future enhancements" for the fuller reasoning behind each.
 
@@ -445,7 +447,7 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 10 | ~~**Fix multi-worker stalls**~~ — done with a 1 ms Windows timer; a fresh benchmark confirmed `N_ENVS = 12` (14 didn't fit in memory) | About 2.8x faster training on `basic` |
 | 11 | ~~**Fix the multi-worker startup freeze**~~ — **done**: engines launch one at a time, with a timeout and automatic restart | A multi-worker run could hang before its first step |
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
-| 13 | **Slim worker processes** (~535 MB each today) | Frees ~5 GB at 12 workers |
+| 13 | ~~**Slim worker processes**~~ — **done**: the game processes no longer load PyTorch (`game_workers.py`) | Training takes about 2 GB of free memory instead of about 6 GB |
 
 1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; at first it only learned to fire constantly, until an entropy bonus and reward normalization fixed that (see Status). Suggested next moves: train `basic_audio` for longer, since 100k steps didn't solve it. `my_way_home` probably needs a memory (item 4). For `health_gathering_supreme`, the untested ideas are extra inputs (item 6) and a memory (item 4). `deadly_corridor` now has rewards that make it fight (see "Rewards that make it fight").
 

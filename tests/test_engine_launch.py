@@ -13,10 +13,10 @@ from unittest import mock
 import gymnasium as gym
 import numpy as np
 import torch as th
-from stable_baselines3.common.vec_env import SubprocVecEnv
 
 from envs import launch
 from envs.launch import EngineLaunch, engine_lock, launch_workers
+from game_workers import GameWorkers
 from training_utils import evaluate_unshaped
 
 
@@ -101,7 +101,7 @@ class LaunchWorkersTest(unittest.TestCase):
             def build():
                 builds.append(1)
                 from functools import partial
-                return SubprocVecEnv([partial(make_hanging_env, str(marker))] * 2)
+                return GameWorkers([partial(make_hanging_env, str(marker))] * 2)
 
             vec_env = launch_workers(build)
             self.assertEqual(len(builds), 2)
@@ -111,7 +111,7 @@ class LaunchWorkersTest(unittest.TestCase):
 
     def test_gives_up_with_an_error(self):
         with self.assertRaisesRegex(RuntimeError, "failed to start 2 times"):
-            launch_workers(lambda: SubprocVecEnv([crash]), attempts=2)
+            launch_workers(lambda: GameWorkers([crash]), attempts=2)
         self.assertEqual(multiprocessing.active_children(), [])
 
 
