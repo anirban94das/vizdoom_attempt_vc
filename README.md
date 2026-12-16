@@ -16,7 +16,9 @@ All 12 single-player scenarios and full-game levels are **implemented**; trainin
 | `health_gathering` | 2081.8 | 405.9 | 311.2 (MOVE_FORWARD) | **Yes** |
 | `health_gathering_supreme` | 1565.0 | 332.4 | 312.5 (MOVE_FORWARD) | **Yes** |
 | `defend_the_line` | 19.6 | 7.6 | 10.5 (ATTACK) | **Yes** |
-| `deadly_corridor` | 1006.8 | -41.3 | 1006.8 (MOVE_FORWARD) | No |
+| `deadly_corridor` | 2231.0 | -41.3 | 1006.8 (MOVE_FORWARD) | **Yes** |
+| `take_cover` | 1174.0 | 325.4 | 213.4 (MOVE_LEFT) | **Yes** |
+| `defend_the_center` | 8.4 | 0.0 | 0.2 (ATTACK) | **Yes** |
 | `simpler_basic` | -48.0 | -59.8 | -90.2 (ATTACK) | No |
 | `basic_audio` | -84.1 | -59.8 | -84.1 (ATTACK) | No |
 
@@ -26,10 +28,13 @@ These are game scores without bonus rewards, over the same 100 episodes for ever
 - **Trained, with caveats:**
   - `health_gathering_supreme`: clearly learned, not solved. Starting from the `health_gathering` model, three runs of 600k steps scored 1433, 1664 and 1351 (game score, 100 episodes each; 1442, 1256 and 944 after the first 300k). The 1664 model was picked as the one to keep. For comparison, over 20 episodes: the starting model 659, random actions 325, doing nothing 284. Surviving to the time limit scores about 2100, and even the best model manages that in only 14 of 100 episodes.
   - `defend_the_line`: **now does more than hold down fire.** Three 300k-step runs with an entropy bonus and reward normalization (now this level's defaults) scored 19.43, 17.73 and 19.61 (game score, 100 episodes each) and land about twice as many hits as only pressing ATTACK. With the old settings, all three runs scored 10.58, exactly what only pressing ATTACK gets; random actions get 7.36. The 19.61 model was picked as the one to keep.
-  - `deadly_corridor`: **the current model never shoots; it plays exactly like a policy that only runs forward.** An early unshaped baseline climbed `ep_rew_mean` from -88 to +151 over 950k steps. The reward-shaped follow-up farmed kill bonuses from monsters killing each other (see Known gotchas). With that fixed, a 301k-step retrain from random weights on 2026-12-11 (the baseline file is missing from this machine) still ended with 0 hits per episode. The rewards favoured it: see "Running past the enemies pays" below. New default rewards fixed that in a test (4-5 kills per episode), but this saved model predates them.
+  - `deadly_corridor`: **now fights its way down the corridor**, with about 5 kills per episode. Earlier agents never fired: one farmed kill bonuses from monsters killing each other (see Known gotchas), and the next just ran forward, because that paid best. Paying less for running and more for kills fixed it: see "Rewards that make it fight" below.
+  - `defend_the_center`: scores 8.4, but only ever turns one way while firing. Three runs with an entropy bonus and reward normalization (now the defaults) scored 4.84, 6.51 and 8.40; without them 3.61, 2.88 and 3.79.
+  - `take_cover`: survives far longer than random play, but runs differ a lot. With the same two changes (now the defaults): 1232, 589 and 662; without them 369, 240 and 244. The best one is the saved model.
   - `simpler_basic` trained for only 40,000 of its 100,000 steps and scores no better than random play. `rocket_basic` has never been trained: on the development machine its model file is a copy of the `simpler_basic` one. Before training `rocket_basic`, move `models/latest/ppo_rocket_basic.zip` away, or training will continue from that copy.
   - `basic_audio` (screen+sound observation) ran ~50k steps — enough to confirm OpenAL works on this machine, not enough to learn: it scores exactly what only pressing ATTACK does (-84.1 over 100 episodes).
-- **Implemented, no saved model yet:** `defend_the_center`, `my_way_home`, `predict_position`, `take_cover`, and all full DOOM / DOOM II levels.
+- **Tried, no saved model yet** (300k steps, three runs per setup, 2026-12-16): `predict_position` hits with about half its rockets either way (about 0.5; random 0.04), and `my_way_home` isn't solved (best run 0.58, the others at or below 0; random -0.03).
+- **Implemented, not yet trained:** all full DOOM / DOOM II levels.
 
 Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `train.py doom_<MAP>`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
 
@@ -53,7 +58,7 @@ Most scenario `.cfg`s score only a sliver of what good play looks like (deadly_c
 | `game_reward_scale` | (knob, not a bonus) multiplies the game's own reward; 0 leaves only the bonuses | 1; 0.1 for `deadly_corridor`, so fighting pays better than running past; 0 for `health_gathering` and `health_gathering_supreme`: pay for staying alive taught the first one to stand still |
 | `exploration_cell_size` | (knob, not a bonus) size of an exploration grid cell in map units | 32 ≈ one Doom grid tile |
 
-Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every level accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`, `--health-pickup-bonus`, `--game-reward-scale`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), `--normalize-reward` (on by default only for `deadly_corridor`, `defend_the_line`, `health_gathering` and `health_gathering_supreme`, `--no-normalize-reward` turns it off: scales rewards to a steady size for PPO while reported scores stay raw; a resumed model keeps whatever it was trained with), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
+Scenarios with sufficient built-in reward (`basic` and its variants) leave everything off. Every level accepts the same override flags (`--kill-reward-bonus`, `--hit-reward-bonus`, `--exploration-bonus-per-cell`, `--exploration-cell-size`, `--weapon-pickup-bonus`, `--damage-dealt-bonus`, `--damage-taken-penalty`, `--health-change-bonus`, `--armor-change-bonus`, `--health-pickup-bonus`, `--game-reward-scale`), plus PPO stability guards `--ent-coef` / `--target-kl`, `--no-warm-start` (see Auto-resume), `--normalize-reward` (on by default for `deadly_corridor`, `defend_the_center`, `defend_the_line`, `take_cover`, `health_gathering` and `health_gathering_supreme`, `--no-normalize-reward` turns it off: scales rewards to a steady size for PPO while reported scores stay raw; a resumed model keeps whatever it was trained with), and `--seed N` to make a fresh run repeatable (blank/omitted = random; also a **Seed** field in the desktop launcher). Two runs with the same seed track each other closely but not bit-for-bit (GPU + 12 parallel game processes), and a resumed run starts a new random stream. The seed is recorded on each line of `logs/training_history.jsonl`.
 
 ### Policy architecture
 
@@ -76,7 +81,7 @@ How to read them:
 <img src="docs/cnn_vision/defend_the_line/occlusion.png" width="720">
 <img src="docs/cnn_vision/defend_the_line/saliency_action.png" width="480">
 
-**deadly_corridor (the collapsed model)** — two enemies are right in front of it, and the agent still picks MOVE_FORWARD with P=1.000. Hiding any part of the frame barely changes that: the largest drop is 0.18, at one small spot next to an enemy. The other actions' panels are around 1e-11, which is numerical noise drawn at an autoscaled colour range. The policy is saturated: it no longer responds to what's on screen. That's the reward hack described under Known gotchas, as a picture. (These images show the earlier ~2M-step model, not the 2026-12-11 retrain that replaced it in `models/latest/`.)
+**deadly_corridor (an earlier, collapsed model)** — two enemies are right in front of it, and the agent still picks MOVE_FORWARD with P=1.000. Hiding any part of the frame barely changes that: the largest drop is 0.18, at one small spot next to an enemy. The other actions' panels are around 1e-11, which is numerical noise drawn at an autoscaled colour range. The policy is saturated: it no longer responds to what's on screen. That's the reward hack described under Known gotchas, as a picture. (These images show the earlier ~2M-step model, not the 2026-12-11 retrain that replaced it in `models/latest/`.)
 
 <img src="docs/cnn_vision/deadly_corridor/occlusion.png" width="720">
 <img src="docs/cnn_vision/deadly_corridor/saliency_action.png" width="480">
@@ -364,9 +369,9 @@ Fixed policies, 20 episodes each, measured 2026-12-15 (skill 3 is the default):
 | Only MOVE_FORWARD | 1 | 2282.0 | - | 0 |
 | Only MOVE_FORWARD | 5 | 156.3 | - | 0 |
 
-Measured again on 2026-12-16 over 100 episodes at skill 3: only MOVE_FORWARD and the saved model both score 1006.8, random actions -41.3.
+Measured again on 2026-12-16 over 100 episodes at skill 3: only MOVE_FORWARD and the saved model of that time both scored 1006.8, random actions -41.3.
 
-A kill is worth 20 and a hit 5, so the distance reward dwarfs them. Never shooting may therefore be a sensible answer to these rewards. The near-zero entropy in those runs is real too, so training problems aren't ruled out. Scores at different skills can't be compared with each other.
+With the bonuses of that time, a kill was worth 20 and a hit 5, so the distance reward dwarfed them and never shooting paid best. Scores at different skills can't be compared with each other.
 
 ### Rewards that make it fight
 
@@ -379,7 +384,7 @@ Tested on 2026-12-16, at skill 3: 300k steps from scratch, seeds 0-2, scored by 
 
 Fighting also got two of the three agents further than running did. The third kills the most but scores lower when it always takes its top choice (1269, against 2098 with its random choices left in). A rerun on 100 other episodes gave 2016, 1282 and 2200.
 
-To train with these defaults, move the old `models/latest/ppo_deadly_corridor_shaped.zip` away first and pass `--no-warm-start`.
+The 2231 model is the saved one. Don't resume a model from before this change: it keeps its old habits. Move it out of `models/latest/` and pass `--no-warm-start`.
 
 ## Performance notes
 
@@ -437,7 +442,7 @@ Candidate next steps once the remaining scenarios have trained, roughly in value
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
 | 13 | **Slim worker processes** (~535 MB each today) | Frees ~5 GB at 12 workers |
 
-1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; at first it only learned to fire constantly, until an entropy bonus and reward normalization fixed that (see Status). Suggested next moves: try `--ent-coef 0.01 --normalize-reward` on the levels that haven't trained yet, against their current settings. It has now helped on both `health_gathering` and `defend_the_line`. `simpler_basic`, `rocket_basic` and `basic_audio` are short levels that also need a proper training run. For `health_gathering_supreme`, the untested ideas are extra inputs (item 6) and a memory (item 4). `deadly_corridor` now has rewards that make it fight (see "Rewards that make it fight").
+1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; at first it only learned to fire constantly, until an entropy bonus and reward normalization fixed that (see Status). Suggested next moves: `simpler_basic`, `rocket_basic` and `basic_audio` are short levels that still need a proper training run; try `--ent-coef 0.01 --normalize-reward` there, since it has helped on most levels so far. `my_way_home` probably needs a memory (item 4). For `health_gathering_supreme`, the untested ideas are extra inputs (item 6) and a memory (item 4). `deadly_corridor` now has rewards that make it fight (see "Rewards that make it fight").
 
 ## Related workspace projects
 

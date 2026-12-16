@@ -96,11 +96,11 @@
   "deadly_corridor": {
     "model": {
       "episodes": 100,
-      "hash": "9c8781b50916ce0b",
-      "measured": "2026-12-15",
-      "score": 1006.8,
+      "hash": "99762d9ca1259720",
+      "measured": "2026-12-16",
+      "score": 2230.96,
       "seed": 5000,
-      "std_error": 57.92
+      "std_error": 26.8
     },
     "simple": {
       "ATTACK": {
@@ -165,6 +165,53 @@
         "score": -41.29,
         "seed": 5000,
         "std_error": 9.18
+      }
+    }
+  },
+  "defend_the_center": {
+    "model": {
+      "episodes": 100,
+      "hash": "cb5aead6fbbe57d4",
+      "measured": "2026-12-16",
+      "score": 8.41,
+      "seed": 5000,
+      "std_error": 0.1
+    },
+    "simple": {
+      "ATTACK": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": 0.16,
+        "seed": 5000,
+        "std_error": 0.04
+      },
+      "TURN_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": -1.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "TURN_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": -1.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "nothing": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": -1.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "random": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": 0.0,
+        "seed": 5000,
+        "std_error": 0.1
       }
     }
   },
@@ -401,6 +448,46 @@
         "score": -59.75,
         "seed": 5000,
         "std_error": 18.85
+      }
+    }
+  },
+  "take_cover": {
+    "model": {
+      "episodes": 100,
+      "hash": "f22ded32154459a0",
+      "measured": "2026-12-16",
+      "score": 1174.02,
+      "seed": 5000,
+      "std_error": 57.43
+    },
+    "simple": {
+      "MOVE_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": 213.44,
+        "seed": 5000,
+        "std_error": 3.95
+      },
+      "MOVE_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": 204.51,
+        "seed": 5000,
+        "std_error": 3.87
+      },
+      "nothing": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": 194.42,
+        "seed": 5000,
+        "std_error": 4.1
+      },
+      "random": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": 325.42,
+        "seed": 5000,
+        "std_error": 13.09
       }
     }
   }
