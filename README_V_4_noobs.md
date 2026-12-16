@@ -45,7 +45,7 @@ What was going on: the game's kill counter counts *every* monster that dies, inc
 
 The fix: a kill now only counts if the agent itself damaged something in the second before it. The training logs show both numbers — `kills` (everything that died) and `credited_kills` (what the agent actually did) — so a gap between them is easy to spot.
 
-Closing the loophole wasn't enough, though. Retrained from scratch in December 2026, the agent again ended up never shooting. So we tested a "player" that does nothing but hold the forward key: it scores about 1,039 points, while pressing random buttons scores about -43. A kill is only worth 20. In other words, running past everyone may simply be the best-paid strategy we've offered. If we want it to fight, the rewards probably have to change.
+Closing the loophole wasn't enough, though. Retrained from scratch in December 2026, the agent again ended up never shooting. So we tested a "player" that does nothing but hold the forward key: it scores about 1,039 points, while pressing random buttons scores about -43. A kill is only worth 20. In other words, running past everyone may simply be the best-paid strategy we've offered. So we changed the rewards: running forward now pays a tenth as much, and a kill pays 50. Three fresh agents trained that way killed four or five enemies per round, and two of them also got further down the corridor than any agent that only ran. Paying for the right thing fixed it.
 
 ### A lesson in doing nothing
 
@@ -115,7 +115,7 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 
 ## What's next on the roadmap
 
-Everything is implemented; most of it hasn't *trained* yet. For `deadly_corridor` we first need to decide whether it should fight or just reach the end. The two changes that helped both `health_gathering` and `defend_the_line` (staying curious and shrinking the numbers) are worth trying everywhere else. The plan is to run each remaining scenario end-to-end (roughly easiest-first: `my_way_home` → `take_cover` → `predict_position`, plus `defend_the_center` and the basic variants) and check with `python results.py` that each agent beats simple play, tuning each level's reward-shaping defaults as results come in. Then the big one: full DOOM levels (`E1M1` onward), which is also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
+Everything is implemented; most of it hasn't *trained* yet. The two changes that helped both `health_gathering` and `defend_the_line` (staying curious and shrinking the numbers) are worth trying everywhere else. The plan is to run each remaining scenario end-to-end (roughly easiest-first: `my_way_home` → `take_cover` → `predict_position`, plus `defend_the_center` and the basic variants) and check with `python results.py` that each agent beats simple play, tuning each level's reward-shaping defaults as results come in. Then the big one: full DOOM levels (`E1M1` onward), which is also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
 
 ## Future enhancements (ideas on the shelf)
 

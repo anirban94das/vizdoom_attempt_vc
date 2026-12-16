@@ -206,7 +206,11 @@ ALL_LEVELS = [
     ),
     # The game itself only scores distance and death, and distance pays far more
     # than fighting: at skill 3, only pressing MOVE_FORWARD scores 1038.9 unshaped
-    # with 0 hits, and random actions -42.6 (20 episodes, 2026-12-15).
+    # with 0 hits, and random actions -42.6 (20 episodes, 2026-12-15). So the game's
+    # own reward counts a tenth here and a kill pays 50. Unshaped means over 100
+    # episodes (300k steps from scratch, seeds 0-2, 2026-12-16): 2031, 1269 and 2231
+    # with 4-5 kills each; with the full game reward and 20 per kill, 1783, 1863
+    # and 1863 with none. All six used ent_coef and normalize_reward as below.
     # Skill: the scenario's own is 5, where enemies kill the agent within ~2.5 s and
     # PPO collapsed. Raise it as a curriculum (--skill N) once it gets real kills.
     # ent_coef: guards against the collapse first seen here (reward fell from +340
@@ -218,7 +222,8 @@ ALL_LEVELS = [
         env_id="VizdoomDeadlyCorridor-v1",
         timesteps=300_000,
         rewards={
-            "kill_reward_bonus": 20.0,
+            "game_reward_scale": 0.1,
+            "kill_reward_bonus": 50.0,
             "hit_reward_bonus": 5.0,
             "exploration_bonus_per_cell": 1.0,
             "weapon_pickup_bonus": 15.0,
@@ -226,6 +231,7 @@ ALL_LEVELS = [
         run_name="ppo_deadly_corridor_shaped",
         skill=3,
         ent_coef=0.01,
+        normalize_reward=True,
         warm_start="models/ppo_deadly_corridor.zip",
         description=(
             "Fight down a corridor of Zombieman/ShotgunGuy enemies to reach the far end. The "

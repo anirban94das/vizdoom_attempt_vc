@@ -171,11 +171,11 @@
   "defend_the_line": {
     "model": {
       "episodes": 100,
-      "hash": "1c6500fe42a089c6",
+      "hash": "7c6a60a5ffe64cc6",
       "measured": "2026-12-15",
-      "score": 10.48,
+      "score": 19.56,
       "seed": 5000,
-      "std_error": 0.23
+      "std_error": 0.44
     },
     "simple": {
       "ATTACK": {
@@ -217,21 +217,48 @@
   },
   "health_gathering": {
     "model": {
-      "episodes": 20,
+      "episodes": 100,
       "hash": "181011ec69a0f2bf",
-      "note": "measured 2026-12-15, see CLAUDE.md",
-      "score": 2100.0
+      "measured": "2026-12-15",
+      "score": 2081.84,
+      "seed": 5000,
+      "std_error": 18.16
     },
     "simple": {
+      "MOVE_FORWARD": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 311.2,
+        "seed": 5000,
+        "std_error": 2.51
+      },
+      "TURN_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 284.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "TURN_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 284.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
       "nothing": {
-        "episodes": 20,
-        "note": "measured 2026-12-15, see CLAUDE.md",
-        "score": 284.0
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 284.0,
+        "seed": 5000,
+        "std_error": 0.0
       },
       "random": {
-        "episodes": 20,
-        "note": "measured 2026-12-15, see CLAUDE.md",
-        "score": 388.0
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 405.92,
+        "seed": 5000,
+        "std_error": 11.89
       }
     }
   },
@@ -239,24 +266,46 @@
     "model": {
       "episodes": 100,
       "hash": "270a6055c05738b2",
-      "note": "measured 2026-12-15, see CLAUDE.md",
-      "score": 1664.0
+      "measured": "2026-12-15",
+      "score": 1565.02,
+      "seed": 5000,
+      "std_error": 51.49
     },
     "simple": {
       "MOVE_FORWARD": {
-        "episodes": 20,
-        "note": "measured 2026-12-15, see CLAUDE.md",
-        "score": 301.6
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 312.48,
+        "seed": 5000,
+        "std_error": 4.34
+      },
+      "TURN_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 284.0,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "TURN_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 284.0,
+        "seed": 5000,
+        "std_error": 0.0
       },
       "nothing": {
-        "episodes": 20,
-        "note": "measured 2026-12-15, see CLAUDE.md",
-        "score": 284.0
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 284.0,
+        "seed": 5000,
+        "std_error": 0.0
       },
       "random": {
-        "episodes": 20,
-        "note": "measured 2026-12-15, see CLAUDE.md",
-        "score": 324.95
+        "episodes": 100,
+        "measured": "2026-12-15",
+        "score": 332.35,
+        "seed": 5000,
+        "std_error": 5.62
       }
     }
   },
