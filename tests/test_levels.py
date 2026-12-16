@@ -40,7 +40,7 @@ class LevelsTest(unittest.TestCase):
 class TrainCommandTest(unittest.TestCase):
     def test_level_sets_the_defaults_and_flags_win(self):
         args = parse_args(["--hit-reward-bonus", "0", "deadly_corridor", "--skill", "5"])
-        self.assertEqual((args.kill_reward_bonus, args.hit_reward_bonus), (20.0, 0.0))
+        self.assertEqual((args.kill_reward_bonus, args.hit_reward_bonus), (50.0, 0.0))
         self.assertEqual((args.exploration_cell_size, args.ent_coef, args.skill), (32.0, 0.01, 5))
 
     def test_health_gathering_pays_only_for_medkits(self):
@@ -52,6 +52,11 @@ class TrainCommandTest(unittest.TestCase):
                 self.assertTrue(args.normalize_reward)
         args = parse_args(["health_gathering", "--no-normalize-reward", "--ent-coef", "0"])
         self.assertEqual((args.normalize_reward, args.ent_coef), (False, 0.0))
+
+    def test_deadly_corridor_pays_for_fighting(self):
+        args = parse_args(["deadly_corridor"])
+        self.assertEqual((args.game_reward_scale, args.kill_reward_bonus), (0.1, 50.0))
+        self.assertEqual((args.ent_coef, args.normalize_reward), (0.01, True))
 
     def test_defend_the_line_keeps_its_bonuses(self):
         args = parse_args(["defend_the_line"])

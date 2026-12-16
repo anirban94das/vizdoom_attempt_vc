@@ -72,10 +72,9 @@ continue from it.
 
 `deadly_corridor` and `health_gathering_supreme` start from another trained model when
 they have no model of their own. If that file is missing, they stop with an error. Add
-`--no-warm-start` to train from scratch instead. The saved `deadly_corridor` model only
-runs forward, and with the current rewards a new one may too (see "Running past the
-enemies pays" in README.md). If you still want to retrain it, move the old one out of
-`models/latest/` first:
+`--no-warm-start` to train from scratch instead. A `deadly_corridor`
+model from before 2026-12-16 only runs forward. The rewards now pay for fighting, so to
+train one that shoots, move the old one out of `models/latest/` first:
 ```powershell
 python train.py deadly_corridor --no-warm-start
 ```
