@@ -126,15 +126,50 @@ With the same seed and model, the captured frame is reproducible. Verified 2026-
 
 ### First results
 
-The generated images are in `docs/cnn_vision/<level>/` and explained in `README.md` → "What the CNN sees". In short:
+The generated images are in `docs/cnn_vision/<level>/` and explained in `README.md` → "What the CNN sees". The pictures below are occlusion maps, one panel per button: **red** means hiding that spot makes the button less likely, **blue** means it makes it more likely. The last panel does the same for how much reward the agent expects. Each panel has its own colour scale, so check the numbers beside it before comparing colours.
+
 - **basic:** the decision to move depends on the monster's position.
+
+  <img src="docs/cnn_vision/basic/occlusion.png" alt="Occlusion maps for basic" width="720">
+
 - **defend_the_line:** ATTACK depends on the strip around and just above the enemies, but hiding no single spot changes its choice there.
+
+  <img src="docs/cnn_vision/defend_the_line/occlusion.png" alt="Occlusion maps for defend_the_line" width="720">
+
 - **deadly_corridor (the agent that fights):** it seems to treat the grey patch itself as an enemy. With the patch left of center it turns left, right of center it turns right, and in the center it fires, with probabilities of 0.98 or more in five out of five frames. That's good evidence that it aims. It's also a limit of occlusion: **the patch doesn't only hide things, it can look like something.** Read blue areas with that in mind.
+
+  <img src="docs/cnn_vision/deadly_corridor/occlusion.png" alt="Occlusion maps for deadly_corridor" width="720">
+
 - **defend_the_center:** firing depends on one spot, a small figure that is most likely an enemy. Hide it and ATTACK falls from 0.91 to 0.00 and the agent turns left.
+
+  <img src="docs/cnn_vision/defend_the_center/occlusion.png" alt="Occlusion maps for defend_the_center" width="720">
+
 - **my_way_home (copied a person, then practised):** walking forward depends on the floor at the far end of the passage. Hide it and the agent turns right (P=0.99).
+
+  <img src="docs/cnn_vision/my_way_home/occlusion.png" alt="Occlusion maps for my_way_home" width="720">
+
 - **health_gathering:** hiding the medkit ahead hardly matters in this frame, but hiding part of the wall's top edge drops MOVE_FORWARD from 0.96 to 0.36.
+
+  <img src="docs/cnn_vision/health_gathering/occlusion.png" alt="Occlusion maps for health_gathering" width="720">
+
 - **take_cover:** moving left depends on the strip of floor on the left. Cover it and the agent goes right.
+
+  <img src="docs/cnn_vision/take_cover/occlusion.png" alt="Occlusion maps for take_cover" width="720">
+
 - **The collapsed deadly_corridor model:** outputs MOVE_FORWARD with P=1.000, and hiding any part of the frame barely changes it. The prediction above (that it would look at walls instead of enemies) turned out to be an understatement: it barely looks at anything. (This is the ~2M-step model from before the 2026-12-11 retrain, which also ended up never shooting. Its images are in `docs/cnn_vision/deadly_corridor_collapsed/`.)
+
+  <img src="docs/cnn_vision/deadly_corridor_collapsed/occlusion.png" alt="Occlusion maps for deadly_corridor_collapsed" width="720">
+
+**The other two techniques**, on the same `defend_the_center` frame:
+
+- **Saliency:** brightest around the figure in the middle, the same place the occlusion map points to. Two different methods agreeing makes that result more believable.
+
+  <img src="docs/cnn_vision/defend_the_center/saliency_action.png" alt="Saliency map for ATTACK in defend_the_center" width="480">
+
+- **Deconvnet:** which pixels drive the most active feature map of the third conv layer ("layer 2" in the title, counting from 0). Only one corner is lit because the strongest unit sees only that part of the screen. It's mostly noise here, with no shape you could name, so it says much less than the other two.
+
+  <img src="docs/cnn_vision/defend_the_center/deconv_layer2_ch43.png" alt="Deconvnet reconstruction in defend_the_center" width="480">
+
 
 ---
 
