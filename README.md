@@ -119,6 +119,22 @@ The grey patch does more than hide things here: the agent seems to **treat it li
 
 The same thing happened in all five frames tested (after 8, 20, 35, 50 and 70 steps), with probabilities of 0.98 or more each time. So this agent turns towards things and shoots when they're in the middle. It also shows that a plain grey block can fool it. The `defend_the_line` agent doesn't show this pattern.
 
+**defend_the_center** — a small dark figure, most likely an enemy, is just above the gun, and the agent fires (ATTACK, P=0.91). Hide that spot and ATTACK drops to 0.00 while TURN_LEFT rises to 0.99: with nothing to shoot at, it goes back to turning, always the same way.
+
+<img src="docs/cnn_vision/defend_the_center/occlusion.png" width="720">
+
+**my_way_home** — the agent faces a passage and walks into it (MOVE_FORWARD, P=0.98). Hide the floor at the far end of the passage and it turns right instead (P=0.99), so it seems to look for open floor to walk on. This is the first of the three agents that copied a person and then practised (see Status).
+
+<img src="docs/cnn_vision/my_way_home/occlusion.png" width="720">
+
+**health_gathering** — a medkit is almost straight ahead and the agent walks towards it (MOVE_FORWARD, P=0.96). Surprisingly, hiding the medkit itself changes little (0.91 or more). The top edge of the wall matters most: hiding part of it drops MOVE_FORWARD to 0.36. This is one frame, so it doesn't show that the agent ignores medkits.
+
+<img src="docs/cnn_vision/health_gathering/occlusion.png" width="720">
+
+**take_cover** — a bright spot, most likely a fireball, is at the right edge, and the agent moves left (P=0.69). The decision depends on the strip of floor to its left: cover that and it goes right instead (P=0.71).
+
+<img src="docs/cnn_vision/take_cover/occlusion.png" width="720">
+
 **deadly_corridor before the fix (an earlier, collapsed model)** — two enemies are right in front of it, and the agent still picks MOVE_FORWARD with P=1.000. Hiding any part of the frame barely changes that: the largest drop is 0.18, at one small spot next to an enemy. The other actions' panels are around 1e-11, which is numerical noise drawn at an autoscaled colour range. It hardly responds to what's on screen. That's the reward hack described under Known gotchas, as a picture. (This is the ~2M-step model from before 2026-12-11.)
 
 <img src="docs/cnn_vision/deadly_corridor_collapsed/occlusion.png" width="720">
@@ -132,10 +148,15 @@ To make new images from the models you have now, run `visualize_cnn_vision.py` f
 python visualize_cnn_vision.py --scenario basic --warmup-steps 4
 python visualize_cnn_vision.py --scenario defend_the_line --warmup-steps 30
 python visualize_cnn_vision.py --scenario deadly_corridor --warmup-steps 20
+python visualize_cnn_vision.py --scenario defend_the_center --warmup-steps 40
+python visualize_cnn_vision.py --scenario health_gathering --warmup-steps 60
+python visualize_cnn_vision.py --scenario take_cover --warmup-steps 40
+python visualize_cnn_vision.py --scenario my_way_home --warmup-steps 10 --model <model.zip>
 ```
 
 It writes to `docs/cnn_vision/<scenario>/` and prints which action the agent picks on that frame.
 - **`--scenario`** takes any scenario key (`basic`, `defend_the_line`, `health_gathering`, ..., or `doom_<MAP>`), the same keys as `export_model.py`.
+- **`--model`** uses another model file instead of the level's one in `models/latest/`. `my_way_home` has none there yet; its images come from `models/backups/practice_my_way_home_20261216/bonus_0.01_0.zip` on the development machine.
 - **`--warmup-steps`** sets how many steps the agent plays before the frame is captured.
 - **Reproducibility:** with the same `--seed` (default 0) and the same model, a re-run gives the same frame. A newer model checkpoint plays differently, so it captures a different frame.
 
@@ -266,12 +287,22 @@ python train.py health_gathering_extra
 python watch.py health_gathering_extra
 ```
 
-Add `_memory` to any level for an agent that remembers: an LSTM carries what it saw from step to step, for as long as the episode lasts (the usual agent only sees its last four frames). It also trains its own separate model, starting from scratch. It's meant for levels where the agent has to remember where it has been, like `my_way_home`. It isn't reliable yet: one of three runs there scored 0.68, the best so far, and the other two failed:
+Add `_memory` to any level for an agent that remembers: an LSTM carries what it saw from step to step, for as long as the episode lasts (the usual agent only sees its last four frames). It also trains its own separate model, starting from scratch. It's meant for levels where the agent has to remember where it has been, like `my_way_home`. It isn't reliable yet: one of three runs there scored 0.68 and the other two failed. Those runs used the old exploration bonus of 1.0; the new default of 0.01 hasn't been tried with a memory. Learning from a person (below) worked much better on that level:
 
 ```powershell
 python train.py my_way_home_memory
 python watch.py my_way_home_memory
 ```
+
+Teach an agent by playing a level yourself. You play under the agent's rules (one button at a time), a new agent learns to copy you, and normal training takes over from there:
+
+```powershell
+python record_human.py my_way_home         # play; the keys are printed when it starts
+python copy_human.py my_way_home           # a new agent copies you -> models/human/
+python train.py my_way_home --from-human   # then it practises
+```
+
+This is what solved `my_way_home` (see Status). It works on levels where the agent only gets the screen, so not `basic_audio`, `_extra` or `_memory`, and `--from-human` needs a level with no model in `models/latest/`. `commands.md` has the details.
 
 Watch training metrics live:
 
@@ -518,7 +549,7 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 1 | ~~**Unshaped eval callback**~~ — **done**, see `training_utils.UnshapedEvalCallback` above | `ep_rew_mean` measures shaped reward, so changing a knob moves it even when behavior doesn't; this gives a stable yardstick |
 | 2 | ~~**Shaping ablation harness**~~ — **done**, see `ablation.py` above | Replaces hand-tuning the knobs by trial and error |
 | 3 | ~~**Atari-style PPO hyperparameters**~~ — **done**, see `train_common.PPO_HYPERPARAMS` | SB3 defaults are tuned for low-dim MuJoCo tasks; with 12 envs they meant ~24.6k steps per update; now ~1.5k |
-| 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels — **built, mixed first results**: `<level>_memory` (see Usage). On `my_way_home` one of three runs scored 0.68, the others about -0.2 (random -0.03); details in `CLAUDE.md` → "Design note for item 4" | Four stacked frames can't remember which corridor was already visited. Only one of six `my_way_home` runs without a memory scored well |
+| 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels — **built, mixed first results**: `<level>_memory` (see Usage). On `my_way_home` one of three runs scored 0.68, the others about -0.2 (random -0.03), and learning from a person has since done better without a memory (item 8); details in `CLAUDE.md` → "Design note for item 4" | Four stacked frames can't remember which corridor was already visited. Only one of six `my_way_home` runs from scratch without a memory scored well |
 | 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs. **Planned for `doom_E1M1`**, not started: learn it backwards, from beside the exit switch to the real start. The plan is in `CLAUDE.md` → "Design note for item 5" | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
 | 6 | **Game-variable HUD vector alongside pixels** — **built, not yet shown to help**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage). Next: compare it with the screen-only version of the same level | Stops the CNN having to learn to read on-screen numbers |
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
@@ -529,7 +560,7 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
 | 13 | ~~**Slim worker processes**~~ — **done**: the game processes no longer load PyTorch (`game_workers.py`) | Training takes about 2 GB of free memory instead of about 6 GB |
 
-1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; at first it only learned to fire constantly, until an entropy bonus and reward normalization fixed that (see Status). Suggested next moves: train `basic_audio` for longer, since 100k steps didn't solve it. On `my_way_home`, find out whether a smaller exploration bonus helps: exploring pays far more than reaching the goal there. For `health_gathering_supreme`, the untested ideas are extra inputs (item 6) and a memory (item 4). `deadly_corridor` now has rewards that make it fight (see "Rewards that make it fight").
+1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; at first it only learned to fire constantly, until an entropy bonus and reward normalization fixed that (see Status). Suggested next moves: train `basic_audio` for longer, since 100k steps didn't solve it. On `my_way_home`, find out whether the smaller exploration bonus is enough on its own: it has only been tested on agents that first copied a person. For `health_gathering_supreme`, the untested ideas are extra inputs (item 6) and a memory (item 4). `deadly_corridor` now has rewards that make it fight (see "Rewards that make it fight").
 
 ## Related workspace projects
 
