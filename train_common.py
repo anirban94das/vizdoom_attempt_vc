@@ -45,11 +45,11 @@ from typing import Callable
 from stable_baselines3 import PPO
 from stable_baselines3.common.base_class import BaseAlgorithm
 from stable_baselines3.common.callbacks import BaseCallback
-from stable_baselines3.common.env_util import make_vec_env
-from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnv, VecFrameStack
+from stable_baselines3.common.vec_env import DummyVecEnv, VecEnv, VecFrameStack
 
 from agent_memory import agent_class, load_agent
 from envs.launch import launch_workers
+from game_workers import make_game_workers
 from levels import REWARD_KNOBS
 from reward_norm import attach_reward_stats, wrap_reward_normalization
 from training_utils import (
@@ -158,12 +158,10 @@ def start_games(
     resume_path: Path | None,
 ) -> VecEnv:
     """Launches N_ENVS games and returns them as one env for PPO."""
-    # SubprocVecEnv runs each ViZDoom instance in its own process. ViZDoom's
+    # Each ViZDoom instance runs in its own process (game_workers.py). ViZDoom's
     # engine step is CPU-bound (software rendering), so DummyVecEnv's
     # single-process/sequential stepping left most cores idle.
-    vec_env = launch_workers(lambda: make_vec_env(
-        make_env_fn, n_envs=N_ENVS, seed=seed, vec_env_cls=SubprocVecEnv, env_kwargs=env_kwargs
-    ))
+    vec_env = launch_workers(lambda: make_game_workers(make_env_fn, N_ENVS, seed, env_kwargs))
     # Frame-stacking at the vec-env level (not per-env) so each worker ships
     # one (84,84,1) frame across its process pipe per step, not a full stack.
     # n_stack=1 skips stacking entirely (basic_audio: the audio buffer already

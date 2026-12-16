@@ -83,7 +83,7 @@ class EngineLaunch(gym.Wrapper):
 
 
 def launch_workers(build: Callable, attempts: int = LAUNCH_ATTEMPTS):
-    """build() must return a SubprocVecEnv (possibly wrapped). Returns it with
+    """build() must return a GameWorkers (possibly wrapped). Returns it with
     every engine running, starting over if a worker dies on the way."""
     existing = set(multiprocessing.active_children())
     for attempt in range(1, attempts + 1):
