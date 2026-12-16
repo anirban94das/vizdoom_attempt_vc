@@ -3,6 +3,7 @@
     python train.py basic
     python train.py deadly_corridor --skill 2 --kill-reward-bonus 30
     python train.py doom_E1M1 --seed 0
+    python train.py my_way_home --from-human
 
 Continues from the level's saved model if there is one. The levels and their
 default settings are in levels.py; the training itself is in train_common.py.
@@ -11,6 +12,7 @@ Never run two at once: each starts 12 games, and this machine has 8 cores.
 
 import argparse
 
+from human_play import human_model_path
 from levels import KEYS_HELP, REWARD_KNOBS, level_argument
 from train_common import run_training
 
@@ -45,6 +47,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
              "warm-start model (no effect on levels without one, or when resuming).",
     )
     parser.add_argument(
+        "--from-human", action="store_true",
+        help="Start from the agent that copied your recordings (see copy_human.py).",
+    )
+    parser.add_argument(
         "--normalize-reward", action=argparse.BooleanOptionalAction,
         help="Scale rewards to a steady size for PPO (reported scores stay raw). The default is "
              "the level's; --no-normalize-reward turns it off. Only applies "
@@ -59,6 +65,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.skill is not None and level.skill is None:
         parser.error(f"{level.key} has no --skill setting")
+    if args.from_human and args.no_warm_start:
+        parser.error("--from-human and --no-warm-start can't be combined")
+    if args.from_human and level.has_model:
+        # Training would continue from it and ignore the copied agent.
+        parser.error(f"move {level.model_path} away first, or leave out --from-human to continue it")
     return args
 
 
@@ -74,7 +85,7 @@ def main() -> None:
         model_path=level.model_path,
         total_timesteps=level.timesteps,
         args=args,
-        warm_start_path=level.warm_start,
+        warm_start_path=human_model_path(level) if args.from_human else level.warm_start,
         policy=level.policy,
         n_stack=level.n_stack,
     )
