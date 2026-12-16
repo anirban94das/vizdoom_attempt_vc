@@ -85,6 +85,14 @@ Full DOOM levels are named after their map, `doom_E1M1` to `doom_E4M9` and `doom
 python train.py doom_E1M1 --skill 3
 ```
 
+Any level can also train an agent that gets more than the plain screen. Each one is a separate
+model, and the same name works for `watch.py` and the other scripts unless noted:
+```powershell
+python train.py health_gathering_extra   # enemies and pickups marked, plus health, armor, ammo and weapon
+python train.py my_way_home_memory       # remembers what it saw earlier in the episode
+```
+`_extra` doesn't work with `basic_audio`. README.md → "What the agent sees" compares them.
+
 Useful flags:
 ```powershell
 python train.py basic --seed 0                        # a repeatable run
@@ -164,6 +172,7 @@ python import_model.py models/best/ppo_basic.zip --scenario basic
 
 # See which parts of the screen the CNN pays attention to
 # (writes images to docs/cnn_vision/<scenario>/)
+# (not for basic_audio, _extra or _memory)
 python visualize_cnn_vision.py --scenario basic --warmup-steps 4
 
 # Compare reward-shaping settings with short training runs from scratch

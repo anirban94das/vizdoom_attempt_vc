@@ -33,9 +33,25 @@ They slid a grey square across the image and recorded, at each position, how muc
 
 ---
 
+## What our agents are given
+
+Before asking what the network looks *at*, it helps to know what it gets. Every 4 game tics the agent receives a 160x120 colour picture turned grey and shrunk to 84x84, together with the 3 before it. That's all the usual agent has: no map position, no score, no colour.
+
+Some agents get more, and **the pictures in this guide can't show that part**, so `visualize_cnn_vision.py` refuses them:
+
+| Agent | Extra input | What the pictures would miss |
+|---|---|---|
+| `<level>_extra` | A second picture marking enemies and pickups, plus health, armor, ammo and weapon as numbers | Decisions based on the numbers |
+| `<level>_memory` | 256 numbers it carries from step to step (an LSTM) | Decisions based on something it saw earlier |
+| `basic_audio` | The sound since its last action, with only the newest picture | Decisions based on what it heard |
+
+There is a simple test for a memory agent: wipe its memory at every step and see how much worse it plays. The best `my_way_home_memory` agent drops from 0.68 to -0.19 over 100 episodes, so it depends heavily on its memory.
+
+---
+
 ## Mapping it onto this project's network
 
-The policy is SB3's `CnnPolicy`, which uses **NatureCNN** (the DQN Atari network, Mnih et al. 2015):
+The usual policy is SB3's `CnnPolicy`, which uses **NatureCNN** (the DQN Atari network, [Mnih et al. 2015](https://doi.org/10.1038/nature14236)):
 
 | Layer | Op | Output | Receptive field on the 84×84 input |
 |---|---|---|---|
@@ -44,12 +60,12 @@ The policy is SB3's `CnnPolicy`, which uses **NatureCNN** (the DQN Atari network
 | conv2 | 64 filters, 4×4, stride 2, ReLU | 64×9×9 | 20×20 px |
 | conv3 | 64 filters, 3×3, stride 1, ReLU | 64×7×7 | 36×36 px |
 | fc | linear → 512, ReLU | 512 | whole frame |
-| heads | `action_net` (one logit per button combo) and `value_net` (one number) | — | — |
+| heads | `action_net` (one score per action) and `value_net` (one number) | — | — |
 
 The paper's methods need three adaptations here:
 1. **No max-pooling.** NatureCNN downsamples with strides, not pooling, so the deconvnet's "unpool with switches" step disappears. Reversing each layer becomes *rectify → transposed conv*, which is simpler than the paper's version.
 2. **No classes.** "How much did the class probability drop?" becomes **"how much did this action's probability drop?"** (actor) and **"how much did the value estimate drop?"** (critic). The two answer different questions: the actor map shows what it reacts to, the value map shows what it thinks predicts reward.
-3. **The input is 4 frames, not one image.** Every visualization has a separate channel per frame. Looking only at the newest frame hides the motion cues the network uses. Show all four frames, or at least the newest and oldest.
+3. **The input is 4 frames, not one image.** Every visualization has a separate channel per frame. Looking only at the newest frame hides the motion cues the network uses. Our images draw the newest frame and combine the results for all four: occlusion hides the same spot in every frame, saliency takes the strongest of the four, and the deconvnet adds them up. They can't show which of the four mattered.
 
 Also note the low resolution: 84×84 grayscale after downscaling from 160×120. Deconvnet reconstructions on a network this small and shallow look much blurrier than the crisp ImageNet figures in the paper. That's expected, not a bug.
 
@@ -57,19 +73,19 @@ Also note the low resolution: 84×84 grayscale after downscaling from 160×120. 
 
 ## The methods that came after (and which to use)
 
-| Method | Paper | Question it answers | Notes for this project |
-|---|---|---|---|
-| **Deconvnet** | Zeiler & Fergus 2014, [1311.2901](https://arxiv.org/abs/1311.2901) | What input pattern drives *this unit*? | Good for conv1/conv2 filters; less informative for the decision itself |
-| **Occlusion sensitivity** | Zeiler & Fergus 2014 | Which *region* does the output depend on? | Slow (one forward pass per patch position) but model-agnostic and easy to trust |
-| **Vanilla saliency (gradients)** | Simonyan, Vedaldi & Zisserman 2013, [1312.6034](https://arxiv.org/abs/1312.6034) | Which *pixels*, nudged slightly, change the output most? | One backward pass; noisy |
-| **Guided backprop** | Springenberg et al. 2014, [1412.6806](https://arxiv.org/abs/1412.6806) | Same, but only positive evidence | Sharper pictures; see the sanity-check warning below |
-| **Grad-CAM** | Selvaraju et al. 2016, [1610.02391](https://arxiv.org/abs/1610.02391) | Coarse class/action-specific heatmap from the last conv layer | Cheap; on conv3 it's a 7×7 map, so very coarse here |
-| **Perturbation saliency for RL agents** | Greydanus et al. 2018, "Visualizing and Understanding Atari Agents", [1711.00138](https://arxiv.org/abs/1711.00138) | Where does the agent look, frame by frame, for actor and critic separately? | **The most directly relevant paper.** Same NatureCNN-style network on pixel games; blurs regions instead of greying them; produced videos of agents' attention and caught agents relying on the wrong cues |
-| **t-SNE of the 512-d features** | Zahavy, Ben-Zrihem & Mannor 2016, "Graying the black box", [1602.02658](https://arxiv.org/abs/1602.02658) | How does the agent internally group game situations? | Collect fc activations over many frames, embed in 2D, colour by value or action |
-| **Feature visualization (optimize the input)** | Olah, Mordvintsev & Schubert 2017, [Distill](https://distill.pub/2017/feature-visualization/) | What *ideal* input maximally excites a unit? | Synthesizes images from scratch instead of using real frames; needs regularization to look like anything |
-| **Sanity checks** | Adebayo et al. 2018, "Sanity Checks for Saliency Maps", [1810.03292](https://arxiv.org/abs/1810.03292) | Is the map actually explaining the model? | Showed guided backprop barely changes when the weights are randomized, i.e. it often shows image edges, not model reasoning. Always compare against a randomly-initialized network. |
+| Method | Built here? | Paper | Question it answers | Notes for this project |
+|---|---|---|---|---|
+| **Deconvnet** | **Yes** | Zeiler & Fergus 2014, [1311.2901](https://arxiv.org/abs/1311.2901) | What input pattern drives *this unit*? | Good for conv1/conv2 filters; less informative for the decision itself |
+| **Occlusion sensitivity** | **Yes** | Zeiler & Fergus 2014 | Which *region* does the output depend on? | Slow (one forward pass per patch position) but model-agnostic and easy to trust |
+| **Vanilla saliency (gradients)** | **Yes** | Simonyan, Vedaldi & Zisserman 2013, [1312.6034](https://arxiv.org/abs/1312.6034) | Which *pixels*, nudged slightly, change the output most? | One backward pass; noisy |
+| **Guided backprop** | **Yes** | Springenberg et al. 2014, [1412.6806](https://arxiv.org/abs/1412.6806) | Same, but only positive evidence | Sharper pictures; see the sanity-check warning below |
+| **Grad-CAM** | No | Selvaraju et al. 2016, [1610.02391](https://arxiv.org/abs/1610.02391) | Coarse class/action-specific heatmap from the last conv layer | Cheap; on conv3 it's a 7×7 map, so very coarse here |
+| **Perturbation saliency for RL agents** | No | Greydanus et al. 2018, "Visualizing and Understanding Atari Agents", [1711.00138](https://arxiv.org/abs/1711.00138) | Where does the agent look, frame by frame, for actor and critic separately? | **The most directly relevant paper.** Same NatureCNN-style network on pixel games; blurs regions instead of greying them; produced videos of agents' attention and caught agents relying on the wrong cues |
+| **t-SNE of the 512-d features** | No | Zahavy, Ben-Zrihem & Mannor 2016, "Graying the black box", [1602.02658](https://arxiv.org/abs/1602.02658) | How does the agent internally group game situations? | Collect fc activations over many frames, embed in 2D, colour by value or action |
+| **Feature visualization (optimize the input)** | No | Olah, Mordvintsev & Schubert 2017, [Distill](https://distill.pub/2017/feature-visualization/) | What *ideal* input maximally excites a unit? | Synthesizes images from scratch instead of using real frames; needs regularization to look like anything |
+| **Sanity checks** | No | Adebayo et al. 2018, "Sanity Checks for Saliency Maps", [1810.03292](https://arxiv.org/abs/1810.03292) | Is the map actually explaining the model? | Showed guided backprop barely changes when the weights are randomized, i.e. it often shows image edges, not model reasoning. Always compare against a randomly-initialized network. |
 
-**Recommendation for this project:** start with **occlusion / perturbation saliency** (Zeiler & Fergus §4.2, Greydanus et al.) on the actor and critic separately. It's the easiest to trust and answers the most useful question: *what is the agent actually looking at when it chooses an action?*
+**Which to use here:** start with **occlusion sensitivity**, which is drawn for each action and for the value estimate. It's the easiest to trust and answers the most useful question: *what is the agent actually looking at when it chooses an action?*
 
 ---
 
@@ -116,6 +132,8 @@ The generated images are in `docs/cnn_vision/<level>/` and explained in `README.
 - **The collapsed deadly_corridor model:** outputs MOVE_FORWARD with P=1.000, and hiding any part of the frame barely changes it. The prediction above (that it would look at walls instead of enemies) turned out to be an understatement: it barely looks at anything. (This is the ~2M-step model from before the 2026-12-11 retrain, which also ended up never shooting. The model saved since 2026-12-16 does shoot.)
 
 ---
+
+The papers behind the rest of the project (PPO, the network, the memory, copying a person) are listed in `README.md` → "Research papers implemented here".
 
 ## Further reading, in order
 
