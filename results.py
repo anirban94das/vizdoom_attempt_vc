@@ -96,7 +96,7 @@ class SimplePlayer:
         self.n_actions, self.action = n_actions, action
         self.rng = np.random.default_rng(0)
 
-    def predict(self, _obs, deterministic: bool = True):
+    def predict(self, _obs, state=None, deterministic: bool = True):
         action = self.rng.integers(self.n_actions) if self.action is None else self.action
         return [int(action)], None
 
@@ -144,12 +144,12 @@ def measure(level: Level, entry: dict, episodes: int) -> dict:
     measured = {"simple": simple}
 
     if level.has_model:
-        from stable_baselines3 import PPO
+        from agent_memory import load_agent
 
         # Hashed first: if training saves a newer model meanwhile, the table
         # then says to measure again instead of crediting the wrong one.
         current_hash = model_hash(level)
-        model = PPO.load(PROJECT_ROOT / level.model_path, device="cuda")
+        model = load_agent(PROJECT_ROOT / level.model_path, device="cuda")
         measured["model"] = {**play(model), "hash": current_hash}
         print(f"  saved model: {measured['model']['score']}", flush=True)
     elif "model" in entry:

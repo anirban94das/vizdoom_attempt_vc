@@ -34,7 +34,13 @@ These are game scores without bonus rewards, over the same 100 episodes for ever
   - `take_cover`: survives far longer than random play, but runs differ a lot. With the same two changes (now the defaults): 1232, 589 and 662; without them 369, 240 and 244. The best one is the saved model.
   - `simpler_basic` and `rocket_basic`: solved in 100k steps on all three seeds with an entropy bonus and reward normalization (88.2, 88.2, 88.2 and 69.4, 69.4, 69.5 over 100 episodes). With the old settings, every run scored between -305 and -67. Those two settings are now the default for every level.
   - `basic_audio` (screen and sound): better, not solved. Two 100k-step runs with the same settings scored -10.1 and -7.2, where the old settings gave -84.1 three times, exactly what only pressing ATTACK gets. The scores vary a lot between episodes, so it only just beats random play (-59.8).
-- **Tried, no saved model yet** (300k steps, three runs per setup, 2026-12-16): `predict_position` kills its monster in about 58 of 100 episodes either way (score about 0.5; random play 11 of 100, score 0.04), and `my_way_home` isn't solved (best run 0.58, the others at or below 0; random -0.03).
+- **Tried, no saved model yet** (300k steps, three runs per setup, 2026-12-16): `predict_position` kills its monster in about 58 of 100 episodes either way (score about 0.5; random play 11 of 100, score 0.04), and `my_way_home` isn't solved reliably (random play -0.03). Scores there over 100 episodes:
+
+  | Agent | Always its top choice | With its random choices |
+  |---|---|---|
+  | Best of six runs without a memory | 0.58 | 0.00 |
+  | Three runs with a memory | -0.20, **0.68**, -0.15 | -0.04, -0.09, -0.13 |
+  | Three agents that only copied a person, no training yet | -0.05, 0.64, 0.51 | **0.44, 0.50, 0.52** |
 - **Implemented, not yet trained:** all full DOOM / DOOM II levels.
 
 Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `train.py doom_<MAP>`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
@@ -65,27 +71,56 @@ Scenarios with sufficient built-in reward (`basic` and its variants) leave every
 
 `train_ui.py`'s **Visualize Model** button renders the selected scenario's actual saved `CnnPolicy` actor branch (not a diagram of the code) via `visualtorch` — NatureCNN feature extractor feeding into PPO's action head, output written to the gitignored `viz_renders/`. The action count varies per scenario (4 for `basic`, 8 for `deadly_corridor`, 20 for full levels); the CNN trunk is the same. (`basic_audio` is the one exception to the pure-CNN setup — its policy is SB3's `MultiInputPolicy` over a screen+audio dict.)
 
+### What the agent sees
+
+Every 4 game tics (about 9 times a second) the agent gets a small grey picture and picks one action. The game draws 160x120 in colour; that's turned to greyscale and shrunk to 84x84. It sees the last 4 of these pictures at once, about a third of a second, so it can tell which way things move.
+
+| Level name | What the agent gets | Network |
+|---|---|---|
+| `<level>` (the usual agent) | The last 4 pictures | `CnnPolicy` |
+| `<level>_extra` | The same, plus a matching picture that marks enemies and their fireballs (bright) and things to pick up (half bright), and 13 numbers: health, armor, ammo and which weapon is out | `MultiInputPolicy` |
+| `<level>_memory` | The last 4 pictures, plus its own memory: 256 numbers it carries from step to step and loses when the episode ends | `CnnLstmPolicy` |
+| `<level>_extra_memory` | Both additions | `MultiInputLstmPolicy` |
+| `basic_audio` | Only the newest picture, plus the sound since its last action | `MultiInputPolicy` |
+
+It never gets its position on the map, the score, or the large picture you see when watching. Bonus rewards do use things it can't see, such as which parts of the map it has visited, but only to score it during training.
+
 ### What the CNN sees
 
-Images from the trained models, made with the Zeiler & Fergus (2014) techniques described in [`VISUALIZING_WHAT_THE_CNN_SEES.md`](VISUALIZING_WHAT_THE_CNN_SEES.md). For each one, the **agent itself played** the level up to that frame, so it's a situation the agent actually reaches.
+Images of which parts of the screen an agent's decision depends on. They use the techniques from Zeiler & Fergus (2014) and Simonyan et al. (2013), described in [`VISUALIZING_WHAT_THE_CNN_SEES.md`](VISUALIZING_WHAT_THE_CNN_SEES.md). For each one, the **agent itself played** the level up to that frame, so it's a situation the agent actually reaches.
 
 How to read them:
-- **Occlusion sensitivity:** a grey 12×12 patch is slid across the frame, and each panel shows how much one action's probability drops when that spot is hidden. **Red = hiding this spot lowers that action's probability**, i.e. the decision depends on it. The last panel does the same for the value estimate (how much reward the agent expects).
+- **Occlusion sensitivity:** a grey 12×12 patch is slid across the frame, and each panel shows how much one action's probability drops when that spot is hidden. **Red = hiding this spot lowers that action's probability**, i.e. the decision depends on it. **Blue = covering this spot makes that action more likely.** Each panel has its own colour scale. The last panel does the same for the value estimate (how much reward the agent expects).
 - **Saliency:** the gradient of the chosen action's probability with respect to each pixel. Bright pixels are the ones where a small change would move the decision most.
 
 **basic** — the monster is right of center and the agent moves right (P=0.999). Hiding the monster, or the stretch of back wall to its left, is what removes that choice: it's lining up its shot from where the monster stands.
 
 <img src="docs/cnn_vision/basic/occlusion.png" width="720">
 
-**defend_the_line (an earlier model)** — these images are from 2026-12-11, before the retraining that taught it to turn as well as fire. Enemies approach in a row and the agent fires (ATTACK, P=0.89). The decision depends on the horizontal band the enemies stand in, and on the area just above it.
+**defend_the_line** — enemies stand in a row at the far end and the agent fires (ATTACK, P=0.81). The decision leans on the strip around and just above the enemies: hiding the most important spot drops ATTACK to 0.53, so no single spot settles it.
 
 <img src="docs/cnn_vision/defend_the_line/occlusion.png" width="720">
 <img src="docs/cnn_vision/defend_the_line/saliency_action.png" width="480">
 
-**deadly_corridor (an earlier, collapsed model)** — two enemies are right in front of it, and the agent still picks MOVE_FORWARD with P=1.000. Hiding any part of the frame barely changes that: the largest drop is 0.18, at one small spot next to an enemy. The other actions' panels are around 1e-11, which is numerical noise drawn at an autoscaled colour range. The policy is saturated: it no longer responds to what's on screen. That's the reward hack described under Known gotchas, as a picture. (These images show the ~2M-step model from before 2026-12-11. The saved model is now one that fights, and has no images yet.)
+**deadly_corridor** — a small bright figure, most likely an enemy, is straight ahead down the corridor, and the agent fires (ATTACK, P=0.74). The saliency map is brightest right around it.
 
 <img src="docs/cnn_vision/deadly_corridor/occlusion.png" width="720">
 <img src="docs/cnn_vision/deadly_corridor/saliency_action.png" width="480">
+
+The grey patch does more than hide things here: the agent seems to **treat it like an enemy and aim at it**. Strong blue means that putting the patch there makes the action much more likely:
+
+| Patch at eye level | What the agent then picks | Probability without the patch | With it |
+|---|---|---|---|
+| Left of center | TURN_LEFT | 0.00 | 0.98 |
+| Center | ATTACK | 0.74 | 1.00 |
+| Right of center | TURN_RIGHT | 0.02 | 1.00 |
+
+The same thing happened in all five frames tested (after 8, 20, 35, 50 and 70 steps), with probabilities of 0.98 or more each time. So this agent turns towards things and shoots when they're in the middle. It also shows that a plain grey block can fool it. The `defend_the_line` agent doesn't show this pattern.
+
+**deadly_corridor before the fix (an earlier, collapsed model)** — two enemies are right in front of it, and the agent still picks MOVE_FORWARD with P=1.000. Hiding any part of the frame barely changes that: the largest drop is 0.18, at one small spot next to an enemy. The other actions' panels are around 1e-11, which is numerical noise drawn at an autoscaled colour range. It hardly responds to what's on screen. That's the reward hack described under Known gotchas, as a picture. (This is the ~2M-step model from before 2026-12-11.)
+
+<img src="docs/cnn_vision/deadly_corridor_collapsed/occlusion.png" width="720">
+<img src="docs/cnn_vision/deadly_corridor_collapsed/saliency_action.png" width="480">
 
 Each `docs/cnn_vision/<level>/` folder also holds a layer-3 deconvnet reconstruction (`deconv_layer2_ch*.png`). It shows which input pixels drive that layer's most active feature map.
 
@@ -94,7 +129,7 @@ To make new images from the models you have now, run `visualize_cnn_vision.py` f
 ```powershell
 python visualize_cnn_vision.py --scenario basic --warmup-steps 4
 python visualize_cnn_vision.py --scenario defend_the_line --warmup-steps 30
-python visualize_cnn_vision.py --scenario deadly_corridor --warmup-steps 8
+python visualize_cnn_vision.py --scenario deadly_corridor --warmup-steps 20
 ```
 
 It writes to `docs/cnn_vision/<scenario>/` and prints which action the agent picks on that frame.
@@ -102,7 +137,38 @@ It writes to `docs/cnn_vision/<scenario>/` and prints which action the agent pic
 - **`--warmup-steps`** sets how many steps the agent plays before the frame is captured.
 - **Reproducibility:** with the same `--seed` (default 0) and the same model, a re-run gives the same frame. A newer model checkpoint plays differently, so it captures a different frame.
 
+This works for the usual agent only: the script refuses `basic_audio` and any level with `_extra` or `_memory`, because their decisions depend on more than these pictures.
+
 The techniques are implemented in `visualize_cnn_diagnostics.py`. `visualize_cnn_vision.py` adds the DOOM-specific parts on top: finding the scenario's model, letting the agent play to the frame, and naming the buttons. No extra setup is needed beyond `requirements.txt`.
+
+## Research papers implemented here
+
+**Written in this repo:**
+
+| Paper | What we use from it | Where |
+|---|---|---|
+| Zeiler & Fergus 2014, [Visualizing and Understanding Convolutional Networks](https://arxiv.org/abs/1311.2901) | Two ways to picture what a network responds to: occlusion sensitivity and the deconvnet | `visualize_cnn_diagnostics.py` |
+| Simonyan, Vedaldi & Zisserman 2013, [Deep Inside Convolutional Networks](https://arxiv.org/abs/1312.6034) | Saliency maps: which pixels would change the decision most | `visualize_cnn_diagnostics.py` |
+| Springenberg et al. 2014, [Striving for Simplicity: The All Convolutional Net](https://arxiv.org/abs/1412.6806) | Guided backpropagation, a cleaner-looking saliency map (`--technique guided`) | `visualize_cnn_diagnostics.py` |
+| Pomerleau 1988, [ALVINN: An Autonomous Land Vehicle in a Neural Network](https://proceedings.neurips.cc/paper/1988/hash/812b4ba287f5ee0bc9d43bbf5bbe87fb-Abstract.html) | The idea of learning by copying a person (behavior cloning), not its network | `copy_human.py` |
+| Pardo et al. 2018, [Time Limits in Reinforcement Learning](https://arxiv.org/abs/1712.00378) | Running out of time isn't treated as dying. Our part reports timeouts correctly; Stable-Baselines3 does the rest | `TimeoutAsTruncation` in `envs/common.py` |
+
+**Used through a library** (Stable-Baselines3 and sb3-contrib contain the code; we choose the settings):
+
+| Paper | What we use from it | Where |
+|---|---|---|
+| Schulman et al. 2017, [Proximal Policy Optimization Algorithms](https://arxiv.org/abs/1707.06347) | PPO, the algorithm that trains every agent, with settings based on its Atari experiments | `train_common.py` |
+| Schulman et al. 2015, [Generalized Advantage Estimation](https://arxiv.org/abs/1506.02438) | How PPO judges whether an action turned out better than expected | PPO's defaults |
+| Mnih et al. 2015, [Human-level control through deep reinforcement learning](https://doi.org/10.1038/nature14236) | The image network (NatureCNN), and the 84x84 grey, 4-picture, act-every-4-frames input. Not its learning algorithm, DQN | `CnnPolicy`, `envs/common.py` |
+| Mnih et al. 2016, [Asynchronous Methods for Deep Reinforcement Learning](https://arxiv.org/abs/1602.01783) | The entropy bonus, which keeps an agent trying different actions. Not its algorithm, A3C | `ent_coef` in `levels.py` |
+| Hochreiter & Schmidhuber 1997, [Long Short-Term Memory](https://doi.org/10.1162/neco.1997.9.8.1735) | The memory in `_memory` agents | `agent_memory.py` |
+| Engstrom et al. 2020, [Implementation Matters in Deep Policy Gradients](https://arxiv.org/abs/2005.12729) | Reward scaling, one of the PPO details it studies | `reward_norm.py` |
+| Kingma & Ba 2014, [Adam](https://arxiv.org/abs/1412.6980) | The optimizer that updates the network | PPO's default, `copy_human.py` |
+| Saxe, McClelland & Ganguli 2013, [Exact solutions to the nonlinear dynamics of learning in deep linear neural networks](https://arxiv.org/abs/1312.6120) | Orthogonal starting weights | The policies' default |
+
+**The tools themselves:** Kempka et al. 2016, [ViZDoom](https://arxiv.org/abs/1605.02097), and Raffin et al. 2021, [Stable-Baselines3](https://jmlr.org/papers/v22/20-1364.html).
+
+More papers on looking inside networks are described in [`VISUALIZING_WHAT_THE_CNN_SEES.md`](VISUALIZING_WHAT_THE_CNN_SEES.md), which marks the ones that aren't implemented.
 
 ## Setup
 
@@ -117,7 +183,7 @@ Requires a project-local virtual environment (do not use a global Python install
 ./setup_env.sh
 ```
 
-Both scripts resolve a Python 3.14 interpreter via the `py` launcher, create `.venv`, and `pip install -r requirements.txt` (which pins `torch==2.12.1+cu130` via `--extra-index-url`, plus `vizdoom`, `gymnasium`, `stable-baselines3`, `tensorboard`, `matplotlib`, and `visualtorch`) — re-runs skip the reinstall if `requirements.txt` hasn't changed since the last successful install. If both scripts break, fall back to manual setup:
+Both scripts resolve a Python 3.14 interpreter via the `py` launcher, create `.venv`, and `pip install -r requirements.txt` (which pins `torch==2.12.1+cu130` via `--extra-index-url`, plus `vizdoom`, `gymnasium`, `stable-baselines3`, `sb3-contrib`, `tensorboard`, `matplotlib`, and `visualtorch`) — re-runs skip the reinstall if `requirements.txt` hasn't changed since the last successful install. If both scripts break, fall back to manual setup:
 
 ```powershell
 py -3.14 -m venv .venv
@@ -125,7 +191,7 @@ py -3.14 -m venv .venv
 pip install -r requirements.txt
 ```
 
-Installed and verified on this machine: Python 3.14.6, `vizdoom` 1.3.0, `gymnasium` 1.3.0, `torch` 2.12.1+cu130, `stable-baselines3` 2.9.0, on an AMD Ryzen 7 5800H (8 cores / 16 threads) with an NVIDIA RTX 3060 (6GB).
+Installed and verified on this machine: Python 3.14.6, `vizdoom` 1.3.0, `gymnasium` 1.3.0, `torch` 2.12.1+cu130, `stable-baselines3` 2.9.0, `sb3-contrib` 2.9.0, on an AMD Ryzen 7 5800H (8 cores / 16 threads) with an NVIDIA RTX 3060 (6GB).
 
 ## Usage
 
@@ -196,6 +262,13 @@ Add `_extra` to any level except `basic_audio` to also give the agent markings f
 ```powershell
 python train.py health_gathering_extra
 python watch.py health_gathering_extra
+```
+
+Add `_memory` to any level for an agent that remembers: an LSTM carries what it saw from step to step, for as long as the episode lasts (the usual agent only sees its last four frames). It also trains its own separate model, starting from scratch. It's meant for levels where the agent has to remember where it has been, like `my_way_home`. It isn't reliable yet: one of three runs there scored 0.68, the best so far, and the other two failed:
+
+```powershell
+python train.py my_way_home_memory
+python watch.py my_way_home_memory
 ```
 
 Watch training metrics live:
@@ -279,6 +352,8 @@ envs/reward_shaping.py            Opt-in reward bonuses + always-on episode
                                    stats
 envs/extra_inputs.py              Optional enemy/item markings and status
                                    numbers for <level>_extra
+agent_memory.py                   Agents with a memory (<level>_memory):
+                                   picks PPO or RecurrentPPO, loads either
 envs/hd_view.py                   The large second picture shown when watching
 envs/basic_audio_env.py           The one Dict-observation env: screen + raw
                                    audio waveform, for MultiInputPolicy
@@ -325,7 +400,8 @@ envs/launch.py                    Starts game engines one at a time, with a
                                    timeout and automatic worker restart
 .github/workflows/tests.yml       Runs the tests on GitHub for every pull request
 tests/                            Tests for the training code, game launching,
-                                   levels, rewards, reward normalization, extra
+                                   levels, rewards, reward normalization, memory,
+                                   learning from recordings, extra
                                    inputs and the UI's buttons
 ablation.py                       Reward-shaping ablation harness: runs one
                                    scenario from scratch per named knob set,
@@ -397,11 +473,11 @@ The 2231 model is the saved one. Don't resume a model from before this change: i
 
 ## Performance notes
 
-- Envs run via `SubprocVecEnv` (one ViZDoom instance per OS process) rather than the sequential `DummyVecEnv` default — ViZDoom's engine step is CPU-bound (software rendering), so this is meant to parallelize it across cores (this relies on the 1 ms Windows timer fix; see Known gotchas). `N_ENVS = 12` (in `train_common.py`) on this machine's 8-core/16-thread CPU. Real training on `health_gathering` ran at about 775 steps/s with 8 games, 800 with 10 and 910 with 12 (2026-12-16, at least two runs each). 12 games now take about 2 GB of free memory (see `game_workers.py`). They took about 6 GB when that was measured, and 14 didn't fit. Throughput is capped more by physical cores than logical ones, and 14 hit a startup race.
+- Envs run via `GameWorkers` in `game_workers.py`, a lighter `SubprocVecEnv` (one ViZDoom instance per OS process) rather than the sequential `DummyVecEnv` default — ViZDoom's engine step is CPU-bound (software rendering), so this is meant to parallelize it across cores (this relies on the 1 ms Windows timer fix; see Known gotchas). `N_ENVS = 12` (in `train_common.py`) on this machine's 8-core/16-thread CPU. Real training on `health_gathering` ran at about 775 steps/s with 8 games, 800 with 10 and 910 with 12 (2026-12-16, at least two runs each). 12 games now take about 2 GB of free memory (see `game_workers.py`). They took about 6 GB when that was measured, and 14 didn't fit. Throughput is capped more by physical cores than logical ones, and 14 hit a startup race.
 - **Never run two training scripts at the same time** — each spawns its own `N_ENVS` `SubprocVecEnv` workers, and running two oversubscribes this machine's 8 physical cores.
 - `frame_skip=4` — the policy acts once every 4 engine ticks rather than every tick, matching standard Atari/ViZDoom RL practice.
 - Native render resolution is forced down to `RES_160X120` since the pipeline resizes to 84x84 anyway — no reason to make the software rasterizer draw 4x more pixels per step across every parallel worker.
-- Frame-stacking happens at the vec-env level (`VecFrameStack` wrapping the already-parallel `SubprocVecEnv`), not per-env. Each worker ships one new `(84,84,1)` frame across its process pipe per step instead of a full `(84,84,4)` stack — a 4x cut in inter-process payload. (`basic_audio` skips stacking entirely; its audio buffer already spans the frame_skip window.)
+- Frame-stacking happens at the vec-env level (`VecFrameStack` wrapping the already-parallel games), not per-env. Each worker ships one new `(84,84,1)` frame across its process pipe per step instead of a full `(84,84,4)` stack — a 4x cut in inter-process payload. (`basic_audio` skips stacking entirely; its audio buffer already spans the frame_skip window.)
 - Training envs render headless (`render_mode=None`) for speed; use `watch.py` (or the UI's Watch Agent button) separately to see gameplay without slowing training down — it runs in a single process, so it can run alongside a training run. Its large picture needs a second game engine; add `--no-hd` if that's too much while training.
 
 ## Known gotchas (handled unless marked unfixed; documented so they don't get "fixed" twice)
@@ -431,7 +507,7 @@ The 2231 model is the saved one. Don't resume a model from before this change: i
 - **ViZDoom crashes at 1280x960 and 1600x1200.** With version 1.3.0 on this machine, `DoomGame.init()` ends the whole process at those sizes, with no Python error. Watching uses at most 1024x768 (`envs/hd_view.py`).
 - **Stopping mid-save could destroy the only checkpoint, and a collapsed policy overwrote the good one (fixed 2026-12-15).** Saves are now atomic, and `models/best/` keeps the best-scoring model separately.
 
-## Future enhancements (1-3 and 10-13 done, 6 built but unproven, rest ideas)
+## Future enhancements (1-3 and 10-13 done; 4, 6 and 8 built, 9 partly built; 5 and 7 are ideas)
 
 Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Future enhancements" for the fuller reasoning behind each.
 
@@ -440,18 +516,18 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 1 | ~~**Unshaped eval callback**~~ — **done**, see `training_utils.UnshapedEvalCallback` above | `ep_rew_mean` measures shaped reward, so changing a knob moves it even when behavior doesn't; this gives a stable yardstick |
 | 2 | ~~**Shaping ablation harness**~~ — **done**, see `ablation.py` above | Replaces hand-tuning the knobs by trial and error |
 | 3 | ~~**Atari-style PPO hyperparameters**~~ — **done**, see `train_common.PPO_HYPERPARAMS` | SB3 defaults are tuned for low-dim MuJoCo tasks; with 12 envs they meant ~24.6k steps per update; now ~1.5k |
-| 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels — **planned next for `my_way_home`**, not started; the plan is in `CLAUDE.md` → "Design note for item 4" | Four stacked frames can't remember which corridor was already visited. Only one of six `my_way_home` runs without a memory scored well |
+| 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels — **built, mixed first results**: `<level>_memory` (see Usage). On `my_way_home` one of three runs scored 0.68, the others about -0.2 (random -0.03); details in `CLAUDE.md` → "Design note for item 4" | Four stacked frames can't remember which corridor was already visited. Only one of six `my_way_home` runs without a memory scored well |
 | 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
 | 6 | **Game-variable HUD vector alongside pixels** — **built, not yet shown to help**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage). Next: compare it with the screen-only version of the same level | Stops the CNN having to learn to read on-screen numbers |
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
-| 8 | **Learn from a human first** — **built, no agent trained with it yet**: `record_human.py` (you play), `copy_human.py` (a new agent learns to press your buttons), then `train.py <level> --from-human` | Skips the random-wandering phase; most useful where the goal is hard to find by chance, like `my_way_home` |
+| 8 | **Learn from a human first** — **built, promising**: on `my_way_home`, copies of a person beat random play before any training (see Status). `record_human.py` (you play), `copy_human.py` (a new agent learns to press your buttons), then `train.py <level> --from-human` | Skips the random-wandering phase; most useful where the goal is hard to find by chance, like `my_way_home` |
 | 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), ~~results table~~ (**done**: `results.py`) | Keeps many experiments comparable |
 | 10 | ~~**Fix multi-worker stalls**~~ — done with a 1 ms Windows timer; a fresh benchmark confirmed `N_ENVS = 12` (14 didn't fit in memory) | About 2.8x faster training on `basic` |
 | 11 | ~~**Fix the multi-worker startup freeze**~~ — **done**: engines launch one at a time, with a timeout and automatic restart | A multi-worker run could hang before its first step |
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
 | 13 | ~~**Slim worker processes**~~ — **done**: the game processes no longer load PyTorch (`game_workers.py`) | Training takes about 2 GB of free memory instead of about 6 GB |
 
-1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; at first it only learned to fire constantly, until an entropy bonus and reward normalization fixed that (see Status). Suggested next moves: train `basic_audio` for longer, since 100k steps didn't solve it. `my_way_home` probably needs a memory (item 4). For `health_gathering_supreme`, the untested ideas are extra inputs (item 6) and a memory (item 4). `deadly_corridor` now has rewards that make it fight (see "Rewards that make it fight").
+1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; at first it only learned to fire constantly, until an entropy bonus and reward normalization fixed that (see Status). Suggested next moves: train `basic_audio` for longer, since 100k steps didn't solve it. On `my_way_home`, find out whether a smaller exploration bonus helps: exploring pays far more than reaching the goal there. For `health_gathering_supreme`, the untested ideas are extra inputs (item 6) and a memory (item 4). `deadly_corridor` now has rewards that make it fight (see "Rewards that make it fight").
 
 ## Related workspace projects
 

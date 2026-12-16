@@ -16,7 +16,8 @@ This script adds the DOOM-specific parts on top:
 
 Default output: docs/cnn_vision/<scenario>/. Single-process (one env, CPU
 by default), so it can run alongside training. basic_audio (screen+audio Dict observation) isn't
-supported - the diagnostics assume a pure stacked-frame CNN input.
+supported, nor are _extra and _memory levels - the diagnostics assume a pure
+stacked-frame CNN.
 """
 
 import argparse
@@ -37,7 +38,7 @@ def resolve_scenario(scenario: str, skill: int | None):
     """Level key -> (env factory, its kwargs, model path)."""
     level = get_level(scenario)
     if level.policy != "CnnPolicy":
-        sys.exit(f"{scenario} isn't supported (its model takes more than the screen).")
+        sys.exit(f"{scenario} isn't supported (its model has more than the screen to go on).")
     if skill is not None and level.skill is None:
         sys.exit(f"{scenario} has no --skill setting")
     return level.make_env, level.skill_kwargs(skill), PROJECT_ROOT / level.model_path
