@@ -118,6 +118,12 @@ python train.py my_way_home --from-human
 add up in `recordings/my_way_home/`, so you can play in several sessions. Delete a file to
 remove that episode.
 
+How much you play matters. 41 good rounds (6 minutes) were enough for `my_way_home`, but 14 rounds
+of `deadly_corridor` and 10 hits in `predict_position` weren't. `--min-score` leaves out bad rounds:
+```powershell
+python copy_human.py deadly_corridor --min-score 2000
+```
+
 ## 5. Watch training progress (TensorBoard)
 
 In a second terminal, with the venv activated:

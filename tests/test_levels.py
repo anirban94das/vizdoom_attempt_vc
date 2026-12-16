@@ -38,6 +38,10 @@ class LevelsTest(unittest.TestCase):
 
 
 class TrainCommandTest(unittest.TestCase):
+    def test_exploring_pays_no_more_than_about_the_goal_in_my_way_home(self):
+        # The vest pays 1, and agents explored up to about 110 cells per episode.
+        self.assertLess(get_level("my_way_home").all_rewards["exploration_bonus_per_cell"], 0.02)
+
     def test_level_sets_the_defaults_and_flags_win(self):
         args = parse_args(["--hit-reward-bonus", "0", "deadly_corridor", "--skill", "5"])
         self.assertEqual((args.kill_reward_bonus, args.hit_reward_bonus), (50.0, 0.0))

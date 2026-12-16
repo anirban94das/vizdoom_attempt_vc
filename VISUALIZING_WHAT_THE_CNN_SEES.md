@@ -130,6 +130,10 @@ The generated images are in `docs/cnn_vision/<level>/` and explained in `README.
 - **basic:** the decision to move depends on the monster's position.
 - **defend_the_line:** ATTACK depends on the strip around and just above the enemies, but hiding no single spot changes its choice there.
 - **deadly_corridor (the agent that fights):** it seems to treat the grey patch itself as an enemy. With the patch left of center it turns left, right of center it turns right, and in the center it fires, with probabilities of 0.98 or more in five out of five frames. That's good evidence that it aims. It's also a limit of occlusion: **the patch doesn't only hide things, it can look like something.** Read blue areas with that in mind.
+- **defend_the_center:** firing depends on one spot, a small figure that is most likely an enemy. Hide it and ATTACK falls from 0.91 to 0.00 and the agent turns left.
+- **my_way_home (copied a person, then practised):** walking forward depends on the floor at the far end of the passage. Hide it and the agent turns right (P=0.99).
+- **health_gathering:** hiding the medkit ahead hardly matters in this frame, but hiding part of the wall's top edge drops MOVE_FORWARD from 0.96 to 0.36.
+- **take_cover:** moving left depends on the strip of floor on the left. Cover it and the agent goes right.
 - **The collapsed deadly_corridor model:** outputs MOVE_FORWARD with P=1.000, and hiding any part of the frame barely changes it. The prediction above (that it would look at walls instead of enemies) turned out to be an understatement: it barely looks at anything. (This is the ~2M-step model from before the 2026-12-11 retrain, which also ended up never shooting. Its images are in `docs/cnn_vision/deadly_corridor_collapsed/`.)
 
 ---

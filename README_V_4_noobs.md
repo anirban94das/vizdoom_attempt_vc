@@ -34,7 +34,8 @@ Every single-player ViZDoom training scenario is implemented, each with its own 
 - **Trained and working:** `simpler_basic` and `rocket_basic` (easier and rocket-launcher versions of `basic`). With staying curious and shrinking the numbers, all three test agents solved each level. Without them, none did.
 - **Getting there:** `basic_audio` (the network gets *sound* as well as pixels). It now moves and aims instead of only holding down fire, but it still misses too often.
 - **Learning, not finished:** `health_gathering_supreme` (the same medkit hunt in a harder maze). After twice the usual training, three runs averaged about 1,350 to 1,660, and the best one was picked to keep. Standing still scores 284, the agent from the easier level scores 659 here without extra practice, and surviving to the time limit scores about 2,100. Even the best agent only manages that in 14 of 100 games: it keeps moving, but often runs out of health before it finds the next medkit.
-- **Tried, no saved agent yet:** `predict_position` (lead a moving target with one rocket) gets its monster in about 58 of 100 rounds. Random button mashing manages 11. `my_way_home` (find your way out of a maze) isn't solved reliably. One agent with a memory reached the goal most of the time, but two others didn't. Agents that simply copied a person playing did better than button mashing before any training.
+- **Tried, no saved agent yet:** `predict_position` (lead a moving target with one rocket) gets its monster in about 58 of 100 rounds. Random button mashing manages 11.
+- **Solved, but the agent isn't installed as the saved one yet:** `my_way_home` (find your way through a maze). Agents that first copied a person playing, and then practised, now find the goal nearly every time.
 - **Actual DOOM levels (also still to be trained):** `train.py doom_E1M1` (or any map up to `E4M9` / `MAP32`) trains on real game maps. Out of the box it uses Freedoom (free, bundled with vizdoom); if you own DOOM/DOOM II, drop `doom.wad`/`doom2.wad` into `wads/` and they're used automatically.
 
 Reward shaping is per-level: each level's entry in `levels.py` turns on only the bonuses that match its objective (e.g. exploration bonus for the maze levels, pay only for medkits in the two `health_gathering` levels, nothing at all for `basic`). Every knob is editable in the UI or via CLI flags.
@@ -75,7 +76,19 @@ You can give it more by adding to the level's name:
 - **`_memory`**: a memory, so it can use things it saw earlier in the round.
 - **`basic_audio`** is a level of its own, where the agent also *hears* the game.
 
-`README.md` → "What the CNN sees" has heat maps of which parts of the picture an agent's decision depends on. One finding: put a plain grey square anywhere near eye level, and the `deadly_corridor` agent turns towards it and shoots, as if it were an enemy. `VISUALIZING_WHAT_THE_CNN_SEES.md` explains how they're made.
+### Looking through its eyes
+
+We can find out which parts of the picture matter by covering one small patch at a time and checking whether the agent changes its mind. **Red** means "hide this and it becomes less likely to press that button". **Blue** means the opposite. There's one panel per button, and the last one shows how well the agent thinks it's doing.
+
+**`defend_the_center`:** the small dark figure above the gun is most likely an enemy. The agent is 91% sure it should fire. Cover the figure, and it stops firing and turns left to look for another one.
+
+<img src="docs/cnn_vision/defend_the_center/occlusion.png" width="720">
+
+**`my_way_home`:** the agent is 98% sure it should walk into the passage. Cover the floor at the end of it, and it turns right instead, as if the way were blocked.
+
+<img src="docs/cnn_vision/my_way_home/occlusion.png" width="720">
+
+`README.md` → "What the CNN sees" has more of these heat maps, for seven levels. One finding: put a plain grey square anywhere near eye level, and the `deadly_corridor` agent turns towards it and shoots, as if it were an enemy. `VISUALIZING_WHAT_THE_CNN_SEES.md` explains how they're made.
 
 ## What the network actually looks like
 
@@ -106,6 +119,7 @@ python watch.py basic                     # separate terminal, see it actually p
 python watch_all.py --episodes 3          # watch every trained level, 3 rounds each, with a score table at the end
 tensorboard --logdir logs/tensorboard     # reward/loss curves over time
 python results.py                         # is each agent better than mashing buttons?
+python record_human.py my_way_home        # play a level yourself, so an agent can copy you (item 8 below)
 python export_model.py basic              # / import_model.py <file> --scenario basic
 python ablation.py --scenario basic --timesteps 20000   # see "Future enhancements" #1/#2 below
 ```
@@ -121,6 +135,7 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 - `ablation.py` — runs one level several times from scratch with different bonus settings and prints a table comparing them, using the "fair scorecard" from Future enhancement #1 below (already built)
 - `train_ui.py`'s "Visualize Model" button draws a picture of the network's architecture (layers/shapes) straight from the trained model, not part of training itself
 - `visualize_cnn_vision.py` — makes pictures of which parts of the screen the network pays attention to (see "What the CNN sees" in `README.md`)
+- `record_human.py` and `copy_human.py` — play a level yourself, then teach a new agent to copy you
 - `results.py` — a table comparing each agent with players that have no skill at all
 - `tests/` — automatic checks for the training code: `python -m unittest discover -s tests -t .`. GitHub also runs them on every pull request
 - `models/latest/` — the one live model file per level (not included when you download the project from GitHub, so train a level or import a model first); `models/best/` — the best-scoring one so far; `models/backups/` — what Import replaced; `exports/` — default Export destination
@@ -142,18 +157,18 @@ The looking-inside and copying parts are written in this project. Most of the re
 
 ## What's next on the roadmap
 
-Every level except the full DOOM maps has now had at least one try. Two changes, staying curious and shrinking the numbers, helped on most of them, so they're now switched on everywhere. Next come longer training for `basic_audio`, and a better way to teach the maze in `my_way_home`, where exploring currently pays far more than reaching the goal. `python results.py` checks that each agent beats simple play. Then the big one: full DOOM levels (`E1M1` onward), which is also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
+Every level except the full DOOM maps has now had at least one try. Two changes, staying curious and shrinking the numbers, helped on most of them, so they're now switched on everywhere. Next come longer training for `basic_audio`, and teaching more levels by playing them ourselves, which solved the maze in `my_way_home`. `python results.py` checks that each agent beats simple play. Then the big one: full DOOM levels (`E1M1` onward), which is also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
 
 ## Future enhancements (ideas on the shelf)
 
-Things that could make the agent learn better or make experimenting easier, in plain terms. Items 1, 2, 3, 10, 11, 12 and 13 are built. Items 4, 6 and 8 are built but still being tested, item 9 is partly built, and items 5 and 7 are still ideas.
+Things that could make the agent learn better or make experimenting easier, in plain terms. Items 1, 2, 3, 10, 11, 12 and 13 are built. Items 4 and 6 are built but still being tested, item 8 is built and solved one level, item 9 is partly built, and items 5 and 7 are still ideas.
 
 1. **A fair scorecard. ✅ Built.** Right now the reward curve mixes the game's own score with the bonus points we add for hits, kills, exploring, etc. Change a bonus and the curve moves even if the agent plays exactly the same. Every training run now periodically plays a few test episodes with all bonuses switched off and records just the game's own score — like a standardised exam next to the homework marks (`training_utils.py`'s `UnshapedEvalCallback`, logged to TensorBoard and `logs/training_history.jsonl`).
 2. **A "try the knobs" script. ✅ Built.** Instead of guessing bonus values one run at a time, `ablation.py` runs the same level several times with different bonus settings and prints a table comparing them on the fair scorecard above (`python ablation.py --scenario <level>`). It has now run start-to-finish once (on `basic`) and works, but that first test couldn't show anything: `basic` has no bonuses to compare and the run was far too short to learn. Try it on a level that actually uses bonuses, with at least 100k steps.
 3. **Better default settings for PPO. ✅ Built.** The training library's defaults were designed for robot-simulation tasks, not pixel games. Training now uses the well-known "Atari recipe" instead (`train_common.PPO_HYPERPARAMS`): collect fewer frames per update, learn in bigger batches, do fewer passes over each batch, and slowly lower the learning rate over the course of training. Takes effect automatically the next time any level trains — nothing to turn on. It's called "Atari-style" because that's the benchmark suite (pixel screen → CNN → pick-one-of-a-few-buttons) these settings were originally tuned for in the PPO paper, and this project has that exact same shape.
-4. **A memory for the maze levels.** The network sees only the last 4 frames — less than half a second of play. In `my_way_home` or `health_gathering_supreme` it needs to remember "I already checked that corridor." Adding a small memory unit (an LSTM) to the network could fix that. **Built, mixed first results:** add `_memory` to a level name (`python train.py my_way_home_memory`). One of three test agents reached the goal most of the time (0.68, the best so far) and needed its memory to do it. The other two almost never got there.
+4. **A memory for the maze levels.** The network sees only the last 4 frames — less than half a second of play. In `my_way_home` or `health_gathering_supreme` it needs to remember "I already checked that corridor." Adding a small memory unit (an LSTM) to the network could fix that. **Built, mixed first results:** add `_memory` to a level name (`python train.py my_way_home_memory`). One of three test agents reached the goal most of the time (0.68) and needed its memory to do it. The other two almost never got there. Copying a person first (item 8) has since worked much better, without any memory.
    - **How it works:** the memory is a list of a few hundred numbers that the agent updates at every step and passes on to its next step. It's wiped when a new round starts. Nobody tells it what to store; training should strengthen whatever helps it find the goal (a green vest).
-   - **Why try it:** without a memory, only one of six test agents did well in `my_way_home` (0.58), and the other five did worse than random button mashing (-0.03). It's a good guess rather than a sure thing, because the agent may also just find the goal too rarely to learn from it.
+   - **Why try it:** without a memory, only one of six test agents that started from nothing did well in `my_way_home` (0.58), and the other five did worse than random button mashing (-0.03). It's a good guess rather than a sure thing, because the agent may also just find the goal too rarely to learn from it.
    - **What it costs:** slower training, one extra package (`sb3-contrib`), and starting from scratch, since agents without a memory can't be converted.
    - **How we'll know it worked:** three fresh agents, and all three have to clearly beat random button mashing.
 5. **Start easy, get harder (curriculum).** A brand-new agent will never reach the exit of a full DOOM level, so it never learns that reaching the exit is the goal. Start at the lowest skill with short episodes (maybe near the exit), and raise the difficulty as it starts succeeding. **Planned for `doom_E1M1`, not started yet.**
@@ -162,7 +177,7 @@ Things that could make the agent learn better or make experimenting easier, in p
    - **First step:** only the two starts closest to the exit. If that doesn't work, we find out quickly.
 6. **Show the network the HUD numbers directly. 🔧 Built, not yet proven.** Add `_extra` to a level name (`python train.py health_gathering_extra`) and the network also gets its health, armor, ammo and weapon as numbers, plus markings showing where enemies and pickups are. That way it doesn't have to learn to read the on-screen digits from pixels. One short early run on `health_gathering` got the maximum score, but one run isn't proof, and that level's settings have changed since.
 7. **Groundwork for the LLM planner idea.** Before putting an LLM anywhere near the controls, just log a short text description of the game state (health, ammo, enemies in view, how much has been explored) plus a screenshot every few seconds while training runs. That gives real data to test planner prompts against offline, with no risk to training.
-8. **Let a human show it the ropes first. ✅ Built, and promising:** in `my_way_home`, three agents that had only copied a person all beat random button mashing when they kept some randomness (0.44 to 0.52, against -0.03). You play a level for 10–15 minutes (`record_human.py`), a new agent learns to press the buttons you pressed (`copy_human.py`), and *then* normal training takes over. Skips the long phase where the agent wanders into walls. You play under the agent's rules, one button at a time, so it can do everything you show it.
+8. **Let a human show it the ropes first. ✅ Built, and it solved `my_way_home`:** three agents copied six minutes of a person playing, then practised, and now score 0.96 to 0.98 (the person: 0.97). That needed one more fix: exploring used to pay far more than reaching the goal, so agents wandered around instead. It didn't work for `deadly_corridor` and `predict_position` yet, where there was much less play to learn from. You play a level for 10–15 minutes (`record_human.py`), a new agent learns to press the buttons you pressed (`copy_human.py`), and *then* normal training takes over. Skips the long phase where the agent wanders into walls. You play under the agent's rules, one button at a time, so it can do everything you show it.
 9. **Housekeeping for experiments.** Short video clips of test episodes, a `--seed` option so runs are repeatable, and a simple results table. **The `--seed` part is built:** `python train.py basic --seed 0` (or the **Seed** box in the launcher) makes a fresh run repeatable — run it twice and the reward curves line up closely. Leave it blank for a random run. **The results table is built too:** `python results.py` shows each model's score next to players with no skill at all: one that does nothing, one that holds a single button, and one that mashes buttons at random. If a model can't beat those, it hasn't really learned. The videos aren't built yet.
 
 10. **Make training faster. ✅ Built.** Training runs several copies of the game side by side, but the copies used to spend most of their time *waiting* — like a team where everyone pauses for a few hundredths of a second before each move. The cause was Windows' default timer, which only ticks about 64 times a second, so even a tiny wait could last a whole tick. Each copy now asks Windows for a faster timer. In a short test on Basic, the same training run took 49 seconds instead of 136. Nothing to turn on.
