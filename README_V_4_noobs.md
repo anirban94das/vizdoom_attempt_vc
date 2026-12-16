@@ -88,7 +88,11 @@ We can find out which parts of the picture matter by covering one small patch at
 
 <img src="docs/cnn_vision/my_way_home/occlusion.png" width="720">
 
-`README.md` → "What the CNN sees" has more of these heat maps, for seven levels. One finding: put a plain grey square anywhere near eye level, and the `deadly_corridor` agent turns towards it and shoots, as if it were an enemy. `VISUALIZING_WHAT_THE_CNN_SEES.md` explains how they're made.
+`README.md` → "What the CNN sees" has more of these heat maps, for seven levels. One finding: put a plain grey square anywhere near eye level, and the `deadly_corridor` agent turns towards it and shoots, as if it were an enemy. In the picture below, look at the dark blue spots at eye level in the TURN_LEFT and TURN_RIGHT panels: a square on the left makes the agent turn left, and one on the right makes it turn right.
+
+<img src="docs/cnn_vision/deadly_corridor/occlusion.png" width="720">
+
+`VISUALIZING_WHAT_THE_CNN_SEES.md` explains how these pictures are made.
 
 ## What the network actually looks like
 
