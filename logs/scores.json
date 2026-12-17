@@ -356,6 +356,67 @@
       }
     }
   },
+  "my_way_home": {
+    "model": {
+      "episodes": 100,
+      "hash": "2160345001067d6c",
+      "measured": "2026-12-16",
+      "score": 0.98,
+      "seed": 5000,
+      "std_error": 0.0
+    },
+    "simple": {
+      "MOVE_FORWARD": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": -0.2,
+        "seed": 5000,
+        "std_error": 0.01
+      },
+      "MOVE_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": -0.21,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "MOVE_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": -0.19,
+        "seed": 5000,
+        "std_error": 0.02
+      },
+      "TURN_LEFT": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": -0.21,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "TURN_RIGHT": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": -0.21,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "nothing": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": -0.21,
+        "seed": 5000,
+        "std_error": 0.0
+      },
+      "random": {
+        "episodes": 100,
+        "measured": "2026-12-16",
+        "score": -0.04,
+        "seed": 5000,
+        "std_error": 0.04
+      }
+    }
+  },
   "rocket_basic": {
     "model": {
       "episodes": 100,
