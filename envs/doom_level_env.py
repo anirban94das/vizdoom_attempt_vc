@@ -28,13 +28,32 @@ Differences from the scenario envs, all handled here:
   (audio needs OpenAL and can fail at init; neither is in our observation).
 """
 
+from dataclasses import replace
 from pathlib import Path
 
 import gymnasium as gym
 
 from envs.common import make_vizdoom_env
+from envs.start_areas import StartArea
 
 WADS_DIR = Path(__file__).resolve().parent.parent / "wads"
+
+# Learning E1M1 backwards from its exit, in stages. The exit is a switch on the
+# west wall of a small room, at x -400 and y 1280 to 1312. A door at the room's
+# north side, which needs no key, leads to a bigger room with two zombies.
+# These places only exist in the bundled Freedoom map.
+BESIDE_SWITCH = StartArea("beside the switch", x=(-360, -310), y=(1280, 1312))
+EXIT_ROOM = StartArea("exit room", x=(-310, -90), y=(1270, 1326))
+NEXT_ROOM = StartArea("next room", x=(-340, -100), y=(1426, 1434))
+# map -> stage -> (start areas, seconds per episode). Later stages keep some
+# of the earlier starts, so that what was learned there isn't forgotten.
+STAGES = {
+    "E1M1": {
+        1: ((BESIDE_SWITCH,), 30),
+        2: ((replace(NEXT_ROOM, share=2), EXIT_ROOM, BESIDE_SWITCH), 60),
+    }
+}
+TICS_PER_SECOND = 35
 
 
 def resolve_game(map_id: str) -> tuple[str, Path | None]:
@@ -56,9 +75,21 @@ def make_doom_level_env(
     episode_timeout: int = 21000,
     map_exit_reward: float = 1000.0,
     death_penalty: float = 100.0,
+    stage: int | None = None,
     **shaping: float,
 ) -> gym.Env:
+    """stage: start near the exit instead, see STAGES. It also sets the
+    episode length."""
     game, wad = resolve_game(map_id)
+    start_areas = ()
+    if stage is not None:
+        if wad is not None:
+            raise ValueError(
+                f"The {map_id} stages only fit the bundled Freedoom map. "
+                f"Move {wad} away to use them."
+            )
+        start_areas, seconds = STAGES[map_id][stage]
+        episode_timeout = seconds * TICS_PER_SECOND
     env_id = f"Vizdoom{game}{map_id}-S{doom_skill}-v0"
     extra = dict(
         max_buttons_pressed=1,  # Discrete actions, consistent with every other scenario
@@ -78,6 +109,7 @@ def make_doom_level_env(
         env_id,
         render_mode=render_mode,
         frame_skip=frame_skip,
+        start_areas=start_areas,
         **shaping,
         **extra,
     )

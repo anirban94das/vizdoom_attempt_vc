@@ -24,6 +24,7 @@ from gymnasium.wrappers import GrayscaleObservation, ReshapeObservation, ResizeO
 from envs.extra_inputs import ExtraInputs
 from envs.launch import EngineLaunch, engine_lock
 from envs.reward_shaping import SHAPING_KNOBS, apply_stats_and_reward_shaping
+from envs.start_areas import RandomStart, StartArea
 
 CONFIG_DIR = Path("configs")
 
@@ -150,12 +151,14 @@ def make_vizdoom_env(
     frame_skip: int = 4,
     screen_resolution: vzd.ScreenResolution = vzd.ScreenResolution.RES_160X120,
     extra_inputs: bool = False,
+    start_areas: tuple[StartArea, ...] = (),
     **kwargs,
 ) -> gym.Env:
     """The full env a scenario trains on: engine, stats and reward shaping,
     then the 84x84 grayscale screen. kwargs may mix reward settings
     (reward_shaping.SHAPING_KNOBS) with extra game settings, which go to
-    make_raw_vizdoom_env. extra_inputs: see envs/extra_inputs.py."""
+    make_raw_vizdoom_env. extra_inputs: see envs/extra_inputs.py. start_areas:
+    start there instead of at the map's own start, see envs/start_areas.py."""
     shaping = {name: kwargs.pop(name) for name in SHAPING_KNOBS if name in kwargs}
     if extra_inputs:
         kwargs["labels_buffer_enabled"] = True
@@ -166,6 +169,8 @@ def make_vizdoom_env(
         screen_resolution=screen_resolution,
         **kwargs,
     )
+    if start_areas:
+        env = RandomStart(env, start_areas)
     env = apply_stats_and_reward_shaping(env, **shaping)
     env = ScreenOnlyObservation(env)
     env = GrayscaleObservation(env, keep_dim=False)
