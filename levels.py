@@ -67,6 +67,7 @@ class Level:
     timesteps: int  # added by each training run
     env_id: str = ""  # ViZDoom scenario, or use map_id for a full game level
     map_id: str = ""
+    stage: int | None = None  # start near the exit: STAGES in envs/doom_level_env.py
     rewards: dict[str, float] = field(default_factory=dict)  # bonuses on by default
     run_name: str = ""  # model file and TensorBoard name; default ppo_<key>
     skill: int | None = None  # Doom difficulty 1-5; None keeps the scenario's own
@@ -125,6 +126,8 @@ class Level:
         settings = {**self.rewards, **self.skill_kwargs(self.skill), **overrides}
         if self.extra_inputs:
             settings["extra_inputs"] = True
+        if self.stage is not None:
+            settings["stage"] = self.stage
         if self.map_id:
             from envs.doom_level_env import make_doom_level_env
 
@@ -402,6 +405,43 @@ ALL_LEVELS = [
     ),
 ]
 
+
+
+def e1m1_stage(stage: int, timesteps: int, description: str, warm_start: str | None = None) -> Level:
+    """One step of learning E1M1 backwards from its exit. Not in the UI's list."""
+    full = full_level("E1M1")
+    return replace(
+        full,
+        name=f"Doom E1M1, stage {stage}",
+        key=f"doom_E1M1_stage{stage}",
+        stage=stage,
+        skill=1,
+        timesteps=timesteps,
+        # Exploring must pay far less than finishing: 1.0 per cell is what
+        # pulled the my_way_home agents away from their goal.
+        rewards={**full.rewards, "exploration_bonus_per_cell": 0.01},
+        warm_start=warm_start,
+        description=description,
+    )
+
+
+E1M1_STAGES = [
+    e1m1_stage(
+        1,
+        timesteps=400_000,  # 100k was too short; all three test runs were solved by 250k
+        description="E1M1, starting beside the exit switch and facing anywhere: turn to it and press USE.",
+    ),
+    e1m1_stage(
+        2,
+        timesteps=300_000,
+        description=(
+            "E1M1, starting half the time in the room before the exit room, behind a door and "
+            "with two zombies, and otherwise in the exit room. Continues from stage 1's agent."
+        ),
+        warm_start="models/latest/ppo_doom_E1M1_stage1.zip",
+    ),
+]
+
 # By the name shown in the UI, in dropdown order.
 LEVELS = {level.name: level for level in ALL_LEVELS}
 
@@ -444,12 +484,12 @@ def get_level(key: str) -> Level:
     """The level for a command-line key. doom_<MAP> works for every DOOM and
     DOOM II map, not only the ones listed above, <level>_extra gives any
     level the extra inputs, and <level>_memory an agent with a memory. For both,
-    use <level>_extra_memory."""
+    use <level>_extra_memory. doom_E1M1_stage1 and _stage2 start near the exit."""
     if key.endswith("_memory"):
         return with_memory(get_level(key.removesuffix("_memory")))
     if key.endswith("_extra"):
         return with_extra_inputs(get_level(key.removesuffix("_extra")))
-    for level in ALL_LEVELS:
+    for level in ALL_LEVELS + E1M1_STAGES:
         if level.key == key:
             return level
     map_id = key.removeprefix("doom_").upper()
@@ -460,6 +500,7 @@ def get_level(key: str) -> Level:
 
 KEYS_HELP = ", ".join(lv.key for lv in ALL_LEVELS if not lv.map_id) + (
     ", or doom_<MAP> for a full level (doom_E1M1..doom_E4M9, doom_MAP01..doom_MAP32)"
+    ", or doom_E1M1_stage1 / doom_E1M1_stage2 to start near that level's exit"
     ". Add _extra to any except basic_audio for the extra inputs, "
     "and _memory to any for an agent that remembers"
 )
