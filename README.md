@@ -58,7 +58,7 @@ These are game scores without bonus rewards, over the same 100 episodes for ever
   | Five runs from scratch, exploration bonus 0.01 | 0.87, 0.58, -0.17, 0.80, -0.11 | 0.94, 0.52, -0.09, 0.88, -0.07 |
   | Five runs from scratch with a memory, exploration bonus 0.01 | 0.49, -0.14, -0.14, 0.58, -0.17 | 0.84, -0.09, 0.86, 0.92, -0.13 |
 
-  So the small bonus can work without a person, but only on some seeds, and a memory doesn't clearly help here.
+  So the small bonus can work without a person, but only on some seeds, and a memory doesn't clearly help here. Training the four weakest of those runs for three times as long (900k steps) helped two of them, to 0.83 sampled (0.09 greedy) and 0.53 greedy (0.13 sampled); the other two stayed at 0.16 or below.
 - **Implemented, barely trained:** the full DOOM / DOOM II levels. `doom_E1M1` has one run, stopped at about 50k of 500k steps and not scored.
 
 Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `train.py doom_<MAP>`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).

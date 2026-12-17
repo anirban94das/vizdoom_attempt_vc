@@ -262,6 +262,17 @@ Seed 1 was the best agent on this level until item 8's agents, and depends on it
 
 Three of five runs learned something in each group, but the memory agents are much worse greedy than sampled and took 2-3 times as long to train (18-23 minutes against 7-11). So a memory shows no clear gain here. The three agents that copied a person first scored 0.96-0.98. Models: `models/backups/overnight_my_way_home/` on the development machine.
 
+**The four failed seeds, continued to 900k steps (2026-12-17).** Same test, greedy / sampled (standard errors 0.03-0.05). Resuming puts the learning rate back to its full starting value, so this isn't the same as one 900k run.
+
+| Run | 300k steps | 900k steps |
+|---|---|---|
+| No memory, seed 2 | -0.17 / -0.09 | -0.14 / -0.01 |
+| No memory, seed 4 | -0.11 / -0.07 | 0.09 / **0.83** |
+| Memory, seed 1 | -0.14 / -0.09 | -0.05 / 0.16 |
+| Memory, seed 4 | -0.17 / -0.13 | 0.53 / 0.13 |
+
+One run learned the maze when sampled, one gained only when greedy, one rose only slightly above random (-0.03), and one stayed there. So more steps can help, but not reliably, and nothing reached the 0.96-0.98 of copying a person first. Models: `models/backups/maze_longer_20261217/` on the development machine.
+
 ### Design note for item 5 (learning `doom_E1M1` backwards, noted 2026-12-16)
 
 **Idea.** Start the agent beside the exit, then further and further back, so it experiences the +1000 for finishing from the beginning. The maze showed why this matters: on `my_way_home`, agents that started out able to reach the goal (copies of a person) trained far better.
