@@ -21,10 +21,8 @@ All 12 single-player scenarios and full-game levels are **implemented**; trainin
 | `defend_the_center` | 8.4 | 0.0 | 0.2 (ATTACK) | **Yes** |
 | `simpler_basic` | 88.2 | -59.8 | -90.2 (ATTACK) | **Yes** |
 | `rocket_basic` | 69.5 | -135.4 | -300.0 (ATTACK) | **Yes** |
-| `basic_audio` | 84.1* | -59.8 | -84.1 (ATTACK) | **Yes** |
+| `basic_audio` | 82.5 | -59.8 | -84.1 (ATTACK) | **Yes** |
 | `my_way_home` | 0.98 | -0.04 | -0.19 (MOVE_RIGHT) | **Yes** |
-
-\* Installed on 2026-12-17 and measured over 100 other episodes. `results.py` says "model changed, measure again" until it's measured on these.
 
 These are game scores without bonus rewards, over the same 100 episodes for every player. Numbers elsewhere in this file can differ a little because they come from other episodes: the `health_gathering_supreme` model scored 1664 on one set and 1565 on this one. `python results.py` prints the current table (see Usage). In more detail:
 

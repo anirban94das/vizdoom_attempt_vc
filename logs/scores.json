@@ -49,11 +49,11 @@
   "basic_audio": {
     "model": {
       "episodes": 100,
-      "hash": "fb9fa5b5afa058b5",
-      "measured": "2026-12-16",
-      "score": -7.2,
+      "hash": "bf3303dd480f97d0",
+      "measured": "2026-12-17",
+      "score": 82.55,
       "seed": 5000,
-      "std_error": 17.86
+      "std_error": 1.63
     },
     "simple": {
       "ATTACK": {
