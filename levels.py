@@ -428,7 +428,7 @@ def e1m1_stage(stage: int, timesteps: int, description: str, warm_start: str | N
 E1M1_STAGES = [
     e1m1_stage(
         1,
-        timesteps=100_000,
+        timesteps=400_000,  # 100k was too short; all three test runs were solved by 250k
         description="E1M1, starting beside the exit switch and facing anywhere: turn to it and press USE.",
     ),
     e1m1_stage(
