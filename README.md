@@ -44,8 +44,10 @@ These are game scores without bonus rewards, over the same 100 episodes for ever
   | `predict_position_extra` (300k steps) | 0.54, 0.53, 0.53 | **0.77, 0.79, 0.72** |
   | `deadly_corridor_extra` (300k steps) | 2016, 1282, 2200 | **2279, 2280, 2264** |
   | `health_gathering_supreme_memory` (600k steps) | 1582 (the saved model) | **1817**, 1771, 1302 |
+  | `health_gathering_supreme_extra` (600k steps, 2026-12-18) | 1582 (the saved model) | **1924**, 1808, 1841 |
+  | `health_gathering_supreme_extra_memory` (600k steps, 2026-12-18) | 1582 (the saved model) | 1536, **1865**, 1825 |
 
-  The extra inputs won on all four levels where they were compared: every run beat every usual agent. In the corridor the agents now average 6 kills per episode on all three runs, and `predict_position` kills its monster in about 8 of 10 episodes instead of 6. These agents do get help: enemies and items are marked for them. Memory is promising but not proven: one of the three runs did worse.
+  The extra inputs won on all five levels where they were compared. On the first four, every run beat every usual agent; on `health_gathering_supreme`, one run with a memory added (1536) scored below the saved model (1582). In the corridor the agents now average 6 kills per episode on all three runs, and `predict_position` kills its monster in about 8 of 10 episodes instead of 6. These agents do get help: enemies and items are marked for them. Memory is promising but not proven: one of the three runs did worse. On `health_gathering_supreme`, extra inputs did better than memory on average (1858 against 1630), and adding a memory to them was steadier when the agent keeps its random choices (1712, 1688, 1734 against 1566, 1729, 1467) but no better on top choices. None of them is solved yet: surviving to the time limit scores about 2100.
 - **Tried, no saved model of the usual agent:** `predict_position` kills its monster in about 58 of 100 episodes with either setup (300k steps, three runs each; score about 0.5; random play 11 of 100, score 0.04).
 - **Solved with a person's help:** `my_way_home`, by copying a person first, then training with a small exploration bonus (random play -0.03; the person scored 0.97 over 41 rounds). Scores over 100 episodes:
 
@@ -305,7 +307,7 @@ python train.py doom_E1M1_door
 python train.py doom_E1M1_stage2
 ```
 
-Add `_extra` to any level except `basic_audio` to also give the agent markings for enemies and pickups, plus its health, armor, ammo and weapon as numbers. It trains its own separate model. It beat the usual agent on all four levels where the two were compared, and scored about three times as much on `defend_the_center` (see Status):
+Add `_extra` to any level except `basic_audio` to also give the agent markings for enemies and pickups, plus its health, armor, ammo and weapon as numbers. It trains its own separate model. It beat the usual agent on all five levels where the two were compared, and scored about three times as much on `defend_the_center` (see Status):
 
 ```powershell
 python train.py defend_the_center_extra
@@ -576,7 +578,7 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 3 | ~~**Atari-style PPO hyperparameters**~~ — **done**, see `train_common.PPO_HYPERPARAMS` | SB3 defaults are tuned for low-dim MuJoCo tasks; with 12 envs they meant ~24.6k steps per update; now ~1.5k |
 | 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels — **built, mixed results**: `<level>_memory` (see Usage). Promising on `health_gathering_supreme` (1817, 1771, 1302 against 1582), no clear gain on `my_way_home` (see Status); details in `CLAUDE.md` → "Design note for item 4" | Four stacked frames can't remember which corridor was already visited |
 | 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs. **Planned for `doom_E1M1`**: learn it backwards, from beside the exit switch to the real start. **Stage 1 works** (`doom_E1M1_stage1`): three of three agents press the switch every time. With a stage in between that starts at the exit room's door (`doom_E1M1_door`), stage 2 (`doom_E1M1_stage2`) works too: from the room before the exit room, three agents finish 45, 31 and 48 of 52 tries, against 2, 17 and 2 without it. Next: start further back. The plan is in `CLAUDE.md` → "Design note for item 5" | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
-| 6 | **Game-variable HUD vector alongside pixels** — **built, clear gain on all four levels compared**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage and Status) | Stops the CNN having to learn to read on-screen numbers |
+| 6 | **Game-variable HUD vector alongside pixels** — **built, clear gain on all five levels compared**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage and Status) | Stops the CNN having to learn to read on-screen numbers |
 | 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Learn from a human first** — **built, solved `my_way_home`**: six minutes of a person's play, then 300k steps of training (see Status). It didn't work on `deadly_corridor` (14 rounds) or `predict_position` (10 hits), where the copies only ran forward or did nothing. `record_human.py` (you play), `copy_human.py` (a new agent learns to press your buttons), then `train.py <level> --from-human` | Skips the random-wandering phase; most useful where the goal is hard to find by chance, like `my_way_home` |
 | 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), ~~results table~~ (**done**: `results.py`) | Keeps many experiments comparable |
