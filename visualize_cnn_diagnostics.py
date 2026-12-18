@@ -59,8 +59,9 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-N_STACK = 4       # matches VecFrameStack(vec_env, n_stack=4) in train_common.py
-FRAME_SIZE = 84    # matches envs/common.py's ResizeObservation(env, shape=(84, 84))
+from constants import FRAMES_STACKED
+
+FRAME_SIZE = 84    # matches envs/agent_view.py's SIZE
 N_ACTIONS = 3      # standalone-mode default; basic.wad's real trained model has 4
                     # (MOVE_LEFT, MOVE_RIGHT, ATTACK, plus one more)
 
@@ -97,7 +98,7 @@ class DiagnosticPolicy(nn.Module):
         return [m for m in self.cnn if isinstance(m, nn.ReLU)] + [m for m in self.linear if isinstance(m, nn.ReLU)]
 
 
-def build_fresh(n_stack: int = N_STACK, frame_size: int = FRAME_SIZE, n_actions: int = N_ACTIONS) -> DiagnosticPolicy:
+def build_fresh(n_stack: int = FRAMES_STACKED, frame_size: int = FRAME_SIZE, n_actions: int = N_ACTIONS) -> DiagnosticPolicy:
     cnn = nn.Sequential(
         nn.Conv2d(n_stack, 32, kernel_size=8, stride=4),
         nn.ReLU(),
@@ -142,20 +143,22 @@ def build_from_saved_model(model_path: str, device: str = "cpu") -> tuple[Diagno
 # Frame acquisition
 # --------------------------------------------------------------------------
 
-def to_frame01(raw: np.ndarray) -> torch.Tensor:
-    """raw: (n_stack, H, W) or (H, W, n_stack) array, values in [0, 255].
-    Returns a (n_stack, H, W) float32 tensor in [0, 1], matching SB3's own
-    preprocess_obs (normalize_images=True -> obs.float() / 255.0)."""
-    arr = np.asarray(raw, dtype=np.float32)
-    if arr.shape[-1] in (1, 3, 4) and arr.shape[0] not in (1, 3, 4):
-        arr = np.transpose(arr, (2, 0, 1))
-    return torch.from_numpy(arr / 255.0)
+def to_frame01(raw: np.ndarray, shape: tuple[int, int, int]) -> torch.Tensor:
+    """One stack of frames, values in [0, 255], as a float32 tensor in [0, 1]
+    with the network's shape, (n_stack, H, W). raw may have that shape, or the
+    game's (H, W, n_stack). Matches SB3's own preprocessing."""
+    n_stack, height, width = shape
+    if raw.shape == (height, width, n_stack):
+        raw = np.transpose(raw, (2, 0, 1))
+    elif raw.shape != shape:
+        raise ValueError(f"the network takes {shape}, but the frames are {raw.shape}")
+    return torch.from_numpy(raw.astype(np.float32) / 255.0)
 
 
-def grab_frames_from_env(env_name: str, n_frames: int, n_stack: int = N_STACK, seed: int | None = None) -> np.ndarray:
+def grab_frames_from_env(env_name: str, n_frames: int, n_stack: int = FRAMES_STACKED, seed: int | None = None) -> np.ndarray:
     """Plays the real scenario with random actions and returns a batch of
-    stacked frames exactly as this project's own VecFrameStack pipeline
-    would hand them to the policy (channel-first, uint8-range 0-255).
+    stacked frames, (n_frames, H, W, n_stack) with values 0-255, exactly as
+    this project's own VecFrameStack pipeline makes them.
     Reuses the level's make_env + VecFrameStack rather than reimplementing the
     frame-stacking order by hand, so this is guaranteed to match training."""
     from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
@@ -183,8 +186,7 @@ def grab_frames_from_env(env_name: str, n_frames: int, n_stack: int = N_STACK, s
         frames.append(obs[0])
     vec_env.close()
 
-    batch = np.stack(frames, axis=0)  # (n_frames, H, W, n_stack) channel-last
-    return np.transpose(batch, (0, 3, 1, 2)).astype(np.float32)  # -> (n_frames, n_stack, H, W)
+    return np.stack(frames)
 
 
 # --------------------------------------------------------------------------
@@ -605,32 +607,30 @@ def main() -> None:
         print(f"Loading real model from: {args.model}")
         diag, (n_stack, h, w), n_actions = build_from_saved_model(args.model, device=args.device)
     else:
-        print(f"No --model given: fresh untrained network ({N_STACK}x{FRAME_SIZE}x{FRAME_SIZE} -> "
+        print(f"No --model given: fresh untrained network ({FRAMES_STACKED}x{FRAME_SIZE}x{FRAME_SIZE} -> "
               f"Discrete({N_ACTIONS})).")
         diag = build_fresh().to(args.device)
-        n_stack, h, w = N_STACK, FRAME_SIZE, FRAME_SIZE
+        n_stack, h, w = FRAMES_STACKED, FRAME_SIZE, FRAME_SIZE
         n_actions = N_ACTIONS
 
     # --- acquire frame(s) ---------------------------------------------------
-    frames_batch = None  # (N, n_stack, H, W) 0-255, only populated for topk scans
+    shape = (n_stack, h, w)
+    frames_batch = None  # (N, n_stack, H, W) in [0, 1], only populated for topk scans
     if args.frames:
         raw = np.load(args.frames)
-        if raw.shape[-1] in (n_stack,) and raw.shape[1] != n_stack:
-            raw = np.transpose(raw, (0, 3, 1, 2))
-        frames_batch = raw.astype(np.float32)
-        frame01 = to_frame01(frames_batch[0])
-        print(f"Loaded frame batch from {args.frames}: shape={frames_batch.shape}")
+        frames_batch = torch.stack([to_frame01(frame, shape) for frame in raw])
+        frame01 = frames_batch[0]
+        print(f"Loaded frame batch from {args.frames}: shape={raw.shape}")
     elif args.frame:
         raw = np.load(args.frame)
-        frame01 = to_frame01(raw)
+        frame01 = to_frame01(raw, shape)
         print(f"Loaded single frame from {args.frame}: shape={raw.shape}")
     elif args.env:
         n = max(args.n_live_frames, args.topk) if args.n_live_frames > 1 else 1
         raw_batch = grab_frames_from_env(args.env, n_frames=n, n_stack=n_stack, seed=args.seed)
         print(f"Grabbed {raw_batch.shape[0]} live frame(s) from '{args.env}'.")
-        if raw_batch.shape[0] > 1:
-            frames_batch = raw_batch
-        frame01 = to_frame01(raw_batch[0])
+        frames_batch = torch.stack([to_frame01(frame, shape) for frame in raw_batch])
+        frame01 = frames_batch[0]
     else:
         print("No --frame/--frames/--env given: using a random frame for a shape sanity-check.")
         frame01 = torch.rand(n_stack, h, w)
@@ -656,10 +656,7 @@ def main() -> None:
             print(f"[deconv] --channel not given: auto-picked channel {channel} "
                   f"(max activation {best_activation:.4f} at layer {args.layer} for this frame)")
         if frames_batch is not None and frames_batch.shape[0] > 1:
-            # Both ingestion paths (--frames, --env) already normalize to
-            # (N, n_stack, H, W), so a straight /255.0 is all that's needed.
-            batch01 = torch.from_numpy(frames_batch / 255.0).float().to(args.device)
-            results = deconv_topk(diag, batch01, args.layer, channel, args.topk)
+            results = deconv_topk(diag, frames_batch.to(args.device), args.layer, channel, args.topk)
             plot_deconv_topk(results, out_dir / f"deconv_topk_layer{args.layer}_ch{channel}.png",
                               args.layer, channel)
         else:

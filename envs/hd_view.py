@@ -17,6 +17,8 @@ import numpy as np
 import pygame
 import vizdoom as vzd
 
+from constants import FRAME_SKIP, TICS_PER_SECOND
+from envs.actions import action_names
 from envs.common import CONFIG_DIR
 from levels import Level
 
@@ -29,7 +31,7 @@ RESOLUTIONS = {
 }
 WINDOW_MARGIN = 100  # pixels of screen height for the title bar and the taskbar
 
-TIC_SECONDS = 1 / vzd.DEFAULT_TICRATE
+TIC_SECONDS = 1 / TICS_PER_SECOND
 
 # Enough to notice the two games going separate ways.
 COMPARED = [
@@ -47,7 +49,7 @@ class HdView(gym.Wrapper):
     view must be the same game with frame_skip=1 and render_mode="human", so it
     draws each of the frame_skip tics that env plays in one step."""
 
-    def __init__(self, env: gym.Env, view: gym.Env, frame_skip: int = 4):
+    def __init__(self, env: gym.Env, view: gym.Env, frame_skip: int = FRAME_SKIP):
         super().__init__(env)
         self.view = view
         self.frame_skip = frame_skip
@@ -123,4 +125,7 @@ def make_hd_env(level: Level, render_mode: str | None = None, **kwargs) -> gym.E
         doom_config_path=str(CONFIG_DIR / f"vizdoom_{os.getpid()}_hd.ini"),
         **kwargs,
     )
-    return HdView(level.make_env(**kwargs), view)
+    env = level.make_env(**kwargs)
+    # The view repeats the agent's action numbers, so they must mean the same.
+    assert action_names(env) == action_names(view), "the two games have different buttons"
+    return HdView(env, view)

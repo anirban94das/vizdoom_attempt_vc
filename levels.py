@@ -13,50 +13,10 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from constants import FRAME_SKIP, FRAMES_STACKED
+from reward_settings import REWARDS_OFF
+
 PROJECT_ROOT = Path(__file__).resolve().parent
-
-# Reward-shaping knobs: (setting, command line flag, label in the UI).
-REWARD_KNOBS = [
-    ("kill_reward_bonus", "--kill-reward-bonus", "Kill bonus"),
-    ("hit_reward_bonus", "--hit-reward-bonus", "Hit bonus"),
-    ("exploration_bonus_per_cell", "--exploration-bonus-per-cell", "Exploration bonus / cell"),
-    ("exploration_cell_size", "--exploration-cell-size", "Exploration cell size"),
-    ("weapon_pickup_bonus", "--weapon-pickup-bonus", "Weapon pickup bonus"),
-    ("damage_dealt_bonus", "--damage-dealt-bonus", "Damage dealt bonus"),
-    ("damage_taken_penalty", "--damage-taken-penalty", "Damage taken penalty"),
-    ("health_change_bonus", "--health-change-bonus", "Health change bonus"),
-    ("armor_change_bonus", "--armor-change-bonus", "Armor change bonus"),
-    ("health_pickup_bonus", "--health-pickup-bonus", "Health pickup bonus"),
-    ("game_reward_scale", "--game-reward-scale", "Game reward scale"),
-]
-
-# Hover text for each knob, one sentence pulled from that wrapper's docstring
-# in envs/reward_shaping.py so this stays a faithful summary rather than a guess.
-KNOB_DESCRIPTIONS = {
-    "kill_reward_bonus": "Reward added per kill the agent caused (KILLCOUNT increase within "
-    "~1 s of the agent dealing damage - monster infighting kills don't count). "
-    "Makes killing enemies an explicit incentive on scenarios that don't score it directly.",
-    "hit_reward_bonus": "Reward added each time HITCOUNT increases - fires on every "
-    "successful hit landed on an enemy, not just kills, so it's denser signal leading up to a kill.",
-    "exploration_bonus_per_cell": "Reward for the first visit to each discretized "
-    "position cell per episode (grid-cell novelty, not raw distance) - oscillating in place doesn't farm reward.",
-    "exploration_cell_size": "Size, in map units, of each exploration grid cell. "
-    "~32 units is about one Doom grid tile.",
-    "weapon_pickup_bonus": "Reward the first time each episode a WEAPON0-9 "
-    "ownership flag flips to owned (e.g. picking up the shotgun a dead ShotgunGuy drops).",
-    "damage_dealt_bonus": "Reward per DAMAGECOUNT point dealt to enemies - denser "
-    "than the hit bonus since it distinguishes a grazing hit from a solid one.",
-    "damage_taken_penalty": "Penalty subtracted per DAMAGE_TAKEN point received. "
-    "Enter as a positive magnitude - it's always subtracted, never added.",
-    "health_change_bonus": "Reward per net HEALTH point change this step - "
-    "positive for pickups/healing, negative for damage taken.",
-    "armor_change_bonus": "Reward per net ARMOR point change this step - "
-    "positive for armor pickups, negative as armor absorbs damage.",
-    "health_pickup_bonus": "Reward each time health goes up (a medkit), whatever the amount. "
-    "Never negative, unlike the health change bonus.",
-    "game_reward_scale": "Multiplies the game's own reward. 1 keeps it, 0 leaves only the bonuses. "
-    "Scores marked unshaped always use the full game reward.",
-}
 
 
 @dataclass(frozen=True, eq=False)
@@ -69,7 +29,7 @@ class Level:
     map_id: str = ""
     stage: int | str | None = None  # start near the exit: STAGES in envs/doom_level_env.py
     rewards: dict[str, float] = field(default_factory=dict)  # bonuses on by default
-    run_name: str = ""  # model file and TensorBoard name; default ppo_<key>
+    run_name: str = ""  # only if its runs aren't called ppo_<key>, see run_id
     skill: int | None = None  # Doom difficulty 1-5; None keeps the scenario's own
     # ent_coef: PPO's reward for keeping its choices varied. normalize_reward: scale
     # rewards to a steady size, see reward_norm.py. On for every level since 2026-12-16:
@@ -83,15 +43,22 @@ class Level:
     extra_inputs: bool = False  # see envs/extra_inputs.py and with_extra_inputs below
     memory: bool = False  # see agent_memory.py and with_memory below
 
+    # A level has two identifiers: key is what people type, and run_id names what
+    # training produces. They differ for deadly_corridor, whose rewards changed
+    # so much that it got a new model file.
+    @property
+    def run_id(self) -> str:
+        """Names the model file, its exports and its TensorBoard runs."""
+        return self.run_name or f"ppo_{self.key}"
+
     @property
     def model_path(self) -> str:
-        return f"models/latest/{self.run_name or 'ppo_' + self.key}.zip"
+        return f"models/latest/{self.run_id}.zip"
 
     @property
     def all_rewards(self) -> dict[str, float]:
-        """Every knob: this level's bonuses, everything else off."""
-        off = {key: 0.0 for key, _flag, _label in REWARD_KNOBS}
-        return {**off, "exploration_cell_size": 32.0, "game_reward_scale": 1.0, **self.rewards}
+        """Every reward setting: this level's bonuses, everything else off."""
+        return {**REWARDS_OFF, **self.rewards}
 
     @property
     def has_model(self) -> bool:
@@ -103,10 +70,15 @@ class Level:
         return f"{inputs}LstmPolicy" if self.memory else f"{inputs}Policy"
 
     @property
+    def screen_only(self) -> bool:
+        """Whether the agent has nothing to go on but its last few frames."""
+        return not (self.sound or self.extra_inputs or self.memory)
+
+    @property
     def n_stack(self) -> int:
         """Frames the agent sees at once. The sound already covers the time
         between decisions, and stacking doesn't fit its observation."""
-        return 1 if self.sound else 4
+        return 1 if self.sound else FRAMES_STACKED
 
     @property
     def train_command(self) -> list[str]:
@@ -120,7 +92,7 @@ class Level:
         """make_env's difficulty argument, or nothing to leave it alone."""
         return {} if skill is None else {"doom_skill": skill}
 
-    def make_env(self, render_mode: str | None = None, frame_skip: int = 4, **overrides):
+    def make_env(self, render_mode: str | None = None, frame_skip: int = FRAME_SKIP, **overrides):
         """Create the game. overrides replace this level's reward bonuses and
         skill, or set anything else make_vizdoom_env accepts."""
         settings = {**self.rewards, **self.skill_kwargs(self.skill), **overrides}
@@ -133,9 +105,7 @@ class Level:
 
             return make_doom_level_env(self.map_id, render_mode, frame_skip, **settings)
         if self.sound:
-            from envs.basic_audio_env import make_basic_audio_env
-
-            return make_basic_audio_env(self.env_id, render_mode, frame_skip, **settings)
+            settings["sound"] = True
         from envs.common import make_vizdoom_env
 
         return make_vizdoom_env(
@@ -471,7 +441,7 @@ def with_extra_inputs(level: Level) -> Level:
         level,
         name=f"{level.name} + extra inputs",
         key=f"{level.key}_extra",
-        run_name=f"{Path(level.model_path).stem}_extra",
+        run_name=f"{level.run_id}_extra",
         warm_start=None,
         extra_inputs=True,
     )
@@ -487,7 +457,7 @@ def with_memory(level: Level) -> Level:
         level,
         name=f"{level.name} + memory",
         key=f"{level.key}_memory",
-        run_name=f"{Path(level.model_path).stem}_memory",
+        run_name=f"{level.run_id}_memory",
         warm_start=None,
         memory=True,
     )
@@ -496,13 +466,20 @@ def with_memory(level: Level) -> Level:
 def get_level(key: str) -> Level:
     """The level for a command-line key. doom_<MAP> works for every DOOM and
     DOOM II map, not only the ones listed above, <level>_extra gives any
-    level the extra inputs, and <level>_memory an agent with a memory. For both,
-    use <level>_extra_memory. doom_E1M1_stage1, _door and _stage2 start
-    near the exit."""
-    if key.endswith("_memory"):
-        return with_memory(get_level(key.removesuffix("_memory")))
-    if key.endswith("_extra"):
-        return with_extra_inputs(get_level(key.removesuffix("_extra")))
+    level the extra inputs, and <level>_memory an agent with a memory. Both, in
+    either order, give the same level: <level>_extra_memory. doom_E1M1_stage1,
+    _door and _stage2 start near the exit."""
+    name, additions = key, []
+    while name.endswith(("_extra", "_memory")):
+        name, _, addition = name.rpartition("_")
+        additions.append(addition)
+    if additions:
+        if len(set(additions)) < len(additions):
+            raise ValueError(f"{key!r} asks for the same addition twice")
+        level = get_level(name)
+        if "extra" in additions:
+            level = with_extra_inputs(level)
+        return with_memory(level) if "memory" in additions else level
     for level in ALL_LEVELS + E1M1_STAGES:
         if level.key == key:
             return level

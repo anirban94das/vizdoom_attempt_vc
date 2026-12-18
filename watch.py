@@ -30,7 +30,13 @@ def main() -> None:
         "--hd", action=argparse.BooleanOptionalAction, default=True,
         help="large, smooth picture from a second game (default: on, except for basic_audio)",
     )
+    parser.add_argument(
+        "--summary-json", metavar="FILE",
+        help="with --episodes, also write the average scores to this file",
+    )
     args = parser.parse_args()
+    if args.summary_json and args.episodes is None:
+        parser.error("--summary-json needs --episodes")
     if args.skill is not None and args.level.skill is None:
         parser.error(f"{args.level.key} has no --skill setting")
     make_env = args.level.make_env
@@ -44,6 +50,7 @@ def main() -> None:
         env_kwargs=args.level.skill_kwargs(args.skill),
         n_stack=args.level.n_stack,
         max_episodes=args.episodes,
+        summary_path=args.summary_json,
     )
 
 

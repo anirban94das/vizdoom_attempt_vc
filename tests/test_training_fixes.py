@@ -14,6 +14,7 @@ from unittest import mock
 
 import gymnasium as gym
 import numpy as np
+import vizdoom as vzd
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
@@ -22,7 +23,9 @@ import ablation
 import train_common
 import training_utils
 from train import parse_args
+from constants import FRAME_SKIP
 from envs.common import TimeoutAsTruncation, make_vizdoom_env
+from envs.snapshot import ReadGame
 from train_common import (
     INITIAL_LEARNING_RATE,
     choose_start,
@@ -89,38 +92,44 @@ class FakeEnv(gym.Env):
 
     def __init__(self, terminated, truncated, dead):
         self.final = (terminated, truncated)
-        self.game = SimpleNamespace(is_player_dead=lambda: dead)
+        self.game = SimpleNamespace(is_player_dead=lambda: dead, get_game_variable=lambda _v: 0.0)
 
     def reset(self, *, seed=None, options=None):
-        self.t = 0
-        return np.full(2, 10, np.uint8), {}
+        self.t, self.state = 0, "first picture"
+        return np.zeros(2, np.uint8), {}
 
     def step(self, action):
         self.t += 1
         if self.t == 1:
-            return np.full(2, 11, np.uint8), 1.0, False, False, {}
+            self.state = "last picture"
+            return np.zeros(2, np.uint8), 1.0, False, False, {}
+        self.state = None  # as ViZDoom does
         return np.zeros(2, np.uint8), 1.0, *self.final, {}
 
 
 class TimeoutAsTruncationTest(unittest.TestCase):
     def final_step(self, **flags):
-        env = TimeoutAsTruncation(FakeEnv(**flags))
+        env = ReadGame(TimeoutAsTruncation(FakeEnv(**flags)))
         env.reset()
         env.step(0)
         obs, _, terminated, truncated, _ = env.step(0)
-        return int(obs[0]), terminated, truncated
+        return obs.picture, terminated, truncated
 
-    def test_timeout_is_truncation_with_last_real_frame(self):
+    def test_timeout_is_truncation(self):
         result = self.final_step(terminated=True, truncated=True, dead=False)
-        self.assertEqual(result, (11, False, True))
+        self.assertEqual(result, ("last picture", False, True))
+
+    def test_still_right_if_vizdoom_starts_reporting_it_properly(self):
+        result = self.final_step(terminated=False, truncated=True, dead=False)
+        self.assertEqual(result, ("last picture", False, True))
 
     def test_death_is_termination(self):
         result = self.final_step(terminated=True, truncated=False, dead=True)
-        self.assertEqual(result, (0, True, False))
+        self.assertEqual(result, ("last picture", True, False))
 
     def test_death_on_the_last_tic_is_termination(self):
         result = self.final_step(terminated=True, truncated=True, dead=True)
-        self.assertEqual(result, (0, True, True))
+        self.assertEqual(result, ("last picture", True, True))
 
 
 class TimeoutInRealEngineTest(unittest.TestCase):
@@ -265,7 +274,8 @@ class EvalCallbackTest(TempDirTest):
 
         best = BestModelKeeper(self.dir / "best" / "m.zip")
         callback = training_utils.UnshapedEvalCallback(
-            "test", None, {}, self.dir / "history.jsonl", eval_freq=1, best_model=best
+            "ppo_test", None, {}, self.dir / "history.jsonl", eval_freq=1, best_model=best,
+            level_key="test",
         )
         callback.model = mock.Mock()
         callback.model.save = FakeModel("a").save
@@ -273,6 +283,7 @@ class EvalCallbackTest(TempDirTest):
             callback._evaluate()
         self.assertEqual(calls, [(5, True), (5, False), (20, True)])
         line = json.loads((self.dir / "history.jsonl").read_text())
+        self.assertEqual((line["level"], line["run"]), ("test", "ppo_test"))
         self.assertEqual((line["mean_reward_unshaped"], line["mean_reward_sampled"]), (10.0, 12.0))
         self.assertEqual(json.loads(best.meta_path.read_text())["score"], 8.0)
 
@@ -288,12 +299,16 @@ class WatchSpeedTest(TempDirTest):
         with (
             mock.patch.object(train_common, "DummyVecEnv", return_value=games),
             mock.patch.object(train_common, "load_agent", return_value=model),
-            mock.patch.object(train_common.time, "perf_counter", side_effect=[5.0, 5.01, 6.0, 6.5]),
-            mock.patch.object(train_common.time, "sleep") as sleep,
+            mock.patch.object(training_utils.time, "perf_counter", side_effect=[5.0, 5.01, 6.0, 6.5]),
+            mock.patch.object(training_utils.time, "sleep") as sleep,
         ):
-            train_common.run_watch(None, path, n_stack=1, max_episodes=2)
+            train_common.run_watch(
+                None, path, n_stack=1, max_episodes=2, summary_path=self.dir / "summary.json"
+            )
         fast, slow = (call.args[0] for call in sleep.call_args_list)
-        self.assertAlmostEqual(fast, 4 / 35 - 0.01)
+        self.assertAlmostEqual(fast, FRAME_SKIP / vzd.DEFAULT_TICRATE - 0.01)
+        summary = json.loads((self.dir / "summary.json").read_text())
+        self.assertEqual(summary, {"episodes": 2, "mean_reward": 1.0, "mean_credited_kills": 0.0})
         self.assertEqual(slow, 0.0)
 
 

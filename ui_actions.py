@@ -51,8 +51,9 @@ from typing import Callable
 from levels import (
     LEVELS,
     PROJECT_ROOT,
-    REWARD_KNOBS,
 )
+from model_io import EXIT_MISMATCH, export_filename
+from reward_settings import REWARD_SETTINGS
 
 # Child scripts write to a pipe (read into the log pane), and Python block-buffers
 # piped stdout (~8 KB) - so prints and SB3's rollout tables would only show up in
@@ -148,13 +149,13 @@ class ButtonActions:
         """Read the reward fields and turn them into train.py CLI flags.
         Raises ValueError (with a field name in the message) on bad input."""
         args = []
-        for key, flag, label in REWARD_KNOBS:
-            raw = self.reward_vars[key].get()
+        for setting in REWARD_SETTINGS:
+            raw = self.reward_vars[setting.name].get()
             try:
                 value = float(raw)
             except ValueError:
-                raise ValueError(f"{label!r} must be a number, got {raw!r}") from None
-            args += [flag, str(value)]
+                raise ValueError(f"{setting.label!r} must be a number, got {raw!r}") from None
+            args += [setting.flag, str(value)]
         return args
 
     def _seed_args(self) -> list[str]:
@@ -685,7 +686,7 @@ class ButtonActions:
         dest = filedialog.asksaveasfilename(
             title=f"Export {level} model",
             defaultextension=".zip",
-            initialfile=f"ppo_{key}_export.zip",
+            initialfile=export_filename(LEVELS[level]),
             filetypes=[("SB3 model", "*.zip")],
         )
         if not dest:
@@ -702,7 +703,7 @@ class ButtonActions:
         """Install an exported model file as the selected level's active
         model (models/latest/), backing up the existing one. Retries with
         --force after confirmation if the file's scenario tag mismatches
-        (import_model.py signals that with exit code 3)."""
+        (import_model.py signals that with EXIT_MISMATCH)."""
         level = self.level_var.get()
         key = LEVELS[level].key
         if self.process is not None:
@@ -720,7 +721,7 @@ class ButtonActions:
             return
         command = [self.python_exe, "import_model.py", src, "--scenario", key]
         result = self._run_one_shot(command, "import")
-        if result.returncode == 3:  # scenario-tag mismatch; offer override
+        if result.returncode == EXIT_MISMATCH:
             if messagebox.askyesno(
                 "Scenario mismatch",
                 f"{result.stderr.strip()}\n\nImport anyway?",

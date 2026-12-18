@@ -7,7 +7,8 @@ ui_actions.py. Start the app with train_ui.py.
 import tkinter as tk
 from tkinter import ttk
 
-from levels import KNOB_DESCRIPTIONS, LEVELS, REWARD_KNOBS
+from levels import LEVELS
+from reward_settings import REWARD_SETTINGS
 from ui_actions import ButtonActions
 
 # Reward-shaping fields per row in the window.
@@ -171,25 +172,24 @@ class TrainingLauncher(ButtonActions, tk.Tk):
         rewards_frame.pack(fill="x", padx=10, pady=(0, 10))
 
         self.reward_vars: dict[str, tk.StringVar] = {}
-        for i, (key, _flag, label) in enumerate(REWARD_KNOBS):
+        for i, setting in enumerate(REWARD_SETTINGS):
             row, col = divmod(i, KNOBS_PER_ROW)
-            label_widget = ttk.Label(rewards_frame, text=f"{label}  ⓘ")
+            label_widget = ttk.Label(rewards_frame, text=f"{setting.label}  ⓘ")
             label_widget.grid(
                 row=row * 2, column=col, padx=6, pady=(4 if row else 0, 0), sticky="w"
             )
             var = tk.StringVar()
             entry_widget = ttk.Entry(rewards_frame, textvariable=var, width=10)
             entry_widget.grid(row=row * 2 + 1, column=col, padx=6)
-            self.reward_vars[key] = var
+            self.reward_vars[setting.name] = var
 
-            description = KNOB_DESCRIPTIONS[key]
-            Tooltip(label_widget, description)
-            Tooltip(entry_widget, description)
+            Tooltip(label_widget, setting.description)
+            Tooltip(entry_widget, setting.description)
 
         # Seed sits in the free cell after the last knob. Not reset when the
         # level changes (it's a run setting, not a per-level default), and also
         # passed to Run Ablation when filled in.
-        seed_row, seed_col = divmod(len(REWARD_KNOBS), KNOBS_PER_ROW)
+        seed_row, seed_col = divmod(len(REWARD_SETTINGS), KNOBS_PER_ROW)
         seed_label = ttk.Label(rewards_frame, text="Seed  ⓘ")
         seed_label.grid(row=seed_row * 2, column=seed_col, padx=6, pady=(4 if seed_row else 0, 0), sticky="w")
         self.seed_var = tk.StringVar(value="")

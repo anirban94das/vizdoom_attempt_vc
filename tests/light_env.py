@@ -9,7 +9,7 @@ import gymnasium as gym
 
 def make_light_env(**kwargs):
     """CartPole, after importing everything the real games need."""
-    for module in ("levels", "envs.common", "envs.doom_level_env", "envs.basic_audio_env"):
+    for module in ("levels", "envs.common", "envs.doom_level_env", "envs.agent_view"):
         importlib.import_module(module)
     return LoadedModules(gym.make("CartPole-v1", **kwargs))
 

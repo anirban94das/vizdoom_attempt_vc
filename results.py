@@ -21,11 +21,10 @@ import os
 import sys
 from datetime import datetime, timezone
 
+from constants import SCORE_SEED
 from levels import ALL_LEVELS, KEYS_HELP, PROJECT_ROOT, Level, get_level, level_argument
 
 SCORES_PATH = PROJECT_ROOT / "logs" / "scores.json"
-# Not training_utils.EVAL_SEED: models/best/ is chosen on those episodes.
-SCORE_SEED = 5000
 NOTHING, RANDOM = "nothing", "random"
 
 
@@ -102,11 +101,11 @@ class SimplePlayer:
 
 
 def action_names(level: Level) -> list[str]:
-    from visualize_cnn_vision import action_labels
+    from envs import actions
 
     env = level.make_env()
     try:
-        return [NOTHING if name == "NOOP" else name for name in action_labels(env)]
+        return [name or NOTHING for name in actions.action_names(env)]
     finally:
         env.close()
 
@@ -114,12 +113,12 @@ def action_names(level: Level) -> list[str]:
 def measure(level: Level, entry: dict, episodes: int) -> dict:
     """entry with the level's model and simple players scored. The simple
     players never change, so ones already played this way are kept."""
-    from train_common import ZERO_SHAPING_KWARGS
+    from reward_settings import UNSHAPED
     from training_utils import evaluate_unshaped
 
     def play(player) -> dict:
         result = evaluate_unshaped(
-            player, level.make_env, ZERO_SHAPING_KWARGS,
+            player, level.make_env, UNSHAPED,
             n_stack=level.n_stack, n_episodes=episodes, seed=SCORE_SEED,
         )
         return {
