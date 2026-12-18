@@ -25,7 +25,7 @@ class StageSettingsTest(unittest.TestCase):
     def test_every_stage_has_a_level(self):
         self.assertEqual([lv.stage for lv in E1M1_STAGES], list(doom_level_env.STAGES["E1M1"]))
         paths = {lv.model_path for lv in [get_level("doom_E1M1"), *E1M1_STAGES]}
-        self.assertEqual(len(paths), 5)  # none overwrites another's model
+        self.assertEqual(len(paths), 6)  # none overwrites another's model
         for level in E1M1_STAGES:
             self.assertIs(get_level(level.key), level)
             self.assertNotIn(level, ALL_LEVELS)
@@ -114,7 +114,25 @@ class StageGameTest(unittest.TestCase):
             self.assertGreaterEqual(reward, 1000.0)
 
     def test_stage3_starts_can_be_finished(self):
-        env = self.make("doom_E1M1_stage3", exploration_bonus_per_cell=0.0)
+        self.walk_to_the_exit("doom_E1M1_stage3", {
+            "room before, south": [(440, 1020), (230, 1180)],
+            "room before, north": [(230, 1180)],
+            "far side of the next room": None,
+        })
+
+    def test_stage4_starts_can_be_finished(self):
+        # Through the hall's west door, then as from stage 3's room.
+        door = [(620, 1025), (500, 1025), (230, 1180)]
+        self.walk_to_the_exit("doom_E1M1_stage4", {
+            "at the hall's west door": door,
+            "hall, west": door,
+            "hall, east": door,
+        }, no_monsters=True)
+
+    def walk_to_the_exit(self, key, starts, no_monsters=False):
+        """A scripted player walks from each start area to the switch; None
+        starts on the far side of the next room."""
+        env = self.make(key, exploration_bonus_per_cell=0.0)
         names = [b.name for b in env.unwrapped.game.get_available_buttons()]
         action = {
             names[list(row).index(1)]: i
@@ -122,19 +140,17 @@ class StageGameTest(unittest.TestCase):
         }
         # North through the passage, west across the next room, south through the door.
         rest = [(224, 1320), (224, 1540), (-224, 1540), (-224, 1300), (-400, 1296)]
-        routes = {
-            "room before, south": [(440, 1020), (230, 1180)] + rest,
-            "room before, north": [(230, 1180)] + rest,
-            "far side of the next room": rest[2:],
-        }
+        routes = {area: rest[2:] if first is None else first + rest for area, first in starts.items()}
         tried = set()
         env.reset(seed=5)
-        for _ in range(60):
+        for _ in range(80):
             _, info = env.reset()
             area = info["start_area"]
             if area not in routes or area in tried:
                 continue
             tried.add(area)
+            if no_monsters:  # only the way is tested here
+                env.unwrapped.game.send_game_command("kill monsters")
             done = False
             for goal in routes[area]:
                 for step in range(150):
@@ -145,7 +161,9 @@ class StageGameTest(unittest.TestCase):
                     off = (off + 180) % 360 - 180
                     if abs(off) > 8:
                         button = "TURN_LEFT" if off > 0 else "TURN_RIGHT"
-                    elif x < -345 or (1380 < y < 1440 and x < -150 and step % 10 == 0):
+                    elif x < -345 or (1380 < y < 1440 and x < -150 and step % 10 == 0) or (
+                        x < 640 and 960 < y < 1090 and x > 540 and step % 10 == 0
+                    ):
                         button = "USE"
                     else:
                         button = "MOVE_FORWARD"
