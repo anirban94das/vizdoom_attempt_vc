@@ -47,6 +47,12 @@ EXIT_ROOM = StartArea("exit room", x=(-310, -90), y=(1270, 1326))
 # Just north of the door, facing it (south, 270 degrees) give or take 45.
 AT_THE_DOOR = StartArea("at the door", x=(-246, -202), y=(1426, 1434), turn_tics=(38, 51))
 NEXT_ROOM = StartArea("next room", x=(-340, -100), y=(1426, 1434))
+# Further back, no key needed: the far side of that room, and the room before
+# it, which leads there through a passage at x 192 to 256 and y 1472. That
+# room has a pillar at x 288 to 352, y 994 to 1058, so it is two boxes.
+NEXT_ROOM_FAR = StartArea("far side of the next room", x=(-90, 430), y=(1505, 1640))
+ROOM_BEFORE_SOUTH = StartArea("room before, south", x=(190, 460), y=(885, 970))
+ROOM_BEFORE_NORTH = StartArea("room before, north", x=(190, 460), y=(1085, 1225))
 # map -> stage -> (start areas, seconds per episode). Later stages keep some
 # of the earlier starts, so that what was learned there isn't forgotten.
 STAGES = {
@@ -54,6 +60,11 @@ STAGES = {
         1: ((BESIDE_SWITCH,), 30),
         "door": ((replace(AT_THE_DOOR, share=2), EXIT_ROOM, BESIDE_SWITCH), 60),
         2: ((replace(NEXT_ROOM, share=2), EXIT_ROOM, BESIDE_SWITCH), 60),
+        3: (
+            (ROOM_BEFORE_SOUTH, ROOM_BEFORE_NORTH, replace(NEXT_ROOM_FAR, share=1.5),
+             NEXT_ROOM, replace(EXIT_ROOM, share=0.5)),
+            60,
+        ),
     }
 }
 TICS_PER_SECOND = 35
