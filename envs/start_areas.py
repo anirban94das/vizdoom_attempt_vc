@@ -10,8 +10,9 @@ from dataclasses import dataclass
 import gymnasium as gym
 import vizdoom as vzd
 
-# Turning all the way round takes about this many tics with SPEED held.
-FULL_TURN_TICS = 57
+# Turning left with SPEED held, from angle 0 (east): nothing for 6 tics, then
+# about 7 degrees a tic. 57 would be all the way round.
+ANY_ANGLE = (0, 56)
 
 
 @dataclass(frozen=True)
@@ -23,10 +24,12 @@ class StartArea:
     x: tuple[int, int]
     y: tuple[int, int]
     share: float = 1.0  # how often it's picked, relative to the other areas
+    turn_tics: tuple[int, int] = ANY_ANGLE
 
 
 class RandomStart(gym.Wrapper):
-    """Starts every episode at a random spot in one of areas, facing anywhere.
+    """Starts every episode at a random spot in one of areas, facing anywhere
+    or within the area's range of angles.
 
     Goes straight onto the game, under the stats and bonuses, so moving there
     isn't counted as exploring or paid for. Works on the game in tics rather
@@ -64,7 +67,7 @@ class RandomStart(gym.Wrapper):
         # A shot can push the player a little in that tic.
         if max(abs(landed[0] - x), abs(landed[1] - y)) > 16:
             raise RuntimeError(f"Couldn't move the player to {x}, {y}; it is at {landed}")
-        turn_tics = int(rng.integers(FULL_TURN_TICS))
+        turn_tics = int(rng.integers(*area.turn_tics, endpoint=True))
         if turn_tics:
             game.make_action(self._turn, turn_tics)
         info["start_area"] = area.name

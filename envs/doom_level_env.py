@@ -44,12 +44,15 @@ WADS_DIR = Path(__file__).resolve().parent.parent / "wads"
 # These places only exist in the bundled Freedoom map.
 BESIDE_SWITCH = StartArea("beside the switch", x=(-360, -310), y=(1280, 1312))
 EXIT_ROOM = StartArea("exit room", x=(-310, -90), y=(1270, 1326))
+# Just north of the door, facing it (south, 270 degrees) give or take 45.
+AT_THE_DOOR = StartArea("at the door", x=(-246, -202), y=(1426, 1434), turn_tics=(38, 51))
 NEXT_ROOM = StartArea("next room", x=(-340, -100), y=(1426, 1434))
 # map -> stage -> (start areas, seconds per episode). Later stages keep some
 # of the earlier starts, so that what was learned there isn't forgotten.
 STAGES = {
     "E1M1": {
         1: ((BESIDE_SWITCH,), 30),
+        "door": ((replace(AT_THE_DOOR, share=2), EXIT_ROOM, BESIDE_SWITCH), 60),
         2: ((replace(NEXT_ROOM, share=2), EXIT_ROOM, BESIDE_SWITCH), 60),
     }
 }
@@ -75,7 +78,7 @@ def make_doom_level_env(
     episode_timeout: int = 21000,
     map_exit_reward: float = 1000.0,
     death_penalty: float = 100.0,
-    stage: int | None = None,
+    stage: int | str | None = None,
     **shaping: float,
 ) -> gym.Env:
     """stage: start near the exit instead, see STAGES. It also sets the

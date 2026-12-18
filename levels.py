@@ -67,7 +67,7 @@ class Level:
     timesteps: int  # added by each training run
     env_id: str = ""  # ViZDoom scenario, or use map_id for a full game level
     map_id: str = ""
-    stage: int | None = None  # start near the exit: STAGES in envs/doom_level_env.py
+    stage: int | str | None = None  # start near the exit: STAGES in envs/doom_level_env.py
     rewards: dict[str, float] = field(default_factory=dict)  # bonuses on by default
     run_name: str = ""  # model file and TensorBoard name; default ppo_<key>
     skill: int | None = None  # Doom difficulty 1-5; None keeps the scenario's own
@@ -407,13 +407,16 @@ ALL_LEVELS = [
 
 
 
-def e1m1_stage(stage: int, timesteps: int, description: str, warm_start: str | None = None) -> Level:
+def e1m1_stage(
+    stage: int | str, timesteps: int, description: str, warm_start: str | None = None
+) -> Level:
     """One step of learning E1M1 backwards from its exit. Not in the UI's list."""
     full = full_level("E1M1")
+    label = f"stage {stage}" if isinstance(stage, int) else stage
     return replace(
         full,
-        name=f"Doom E1M1, stage {stage}",
-        key=f"doom_E1M1_stage{stage}",
+        name=f"Doom E1M1, {label}",
+        key=f"doom_E1M1_{label.replace(' ', '')}",
         stage=stage,
         skill=1,
         timesteps=timesteps,
@@ -431,14 +434,24 @@ E1M1_STAGES = [
         timesteps=400_000,  # 100k was too short; all three test runs were solved by 250k
         description="E1M1, starting beside the exit switch and facing anywhere: turn to it and press USE.",
     ),
+    # Between 1 and 2, added after stage 2 agents mostly failed at the door.
+    e1m1_stage(
+        "door",
+        timesteps=300_000,
+        description=(
+            "E1M1, starting half the time right at the closed door to the exit room, facing "
+            "roughly towards it, and otherwise in the exit room. Continues from stage 1's agent."
+        ),
+        warm_start="models/latest/ppo_doom_E1M1_stage1.zip",
+    ),
     e1m1_stage(
         2,
         timesteps=300_000,
         description=(
             "E1M1, starting half the time in the room before the exit room, behind a door and "
-            "with two zombies, and otherwise in the exit room. Continues from stage 1's agent."
+            "with two zombies, and otherwise in the exit room. Continues from the door stage's agent."
         ),
-        warm_start="models/latest/ppo_doom_E1M1_stage1.zip",
+        warm_start="models/latest/ppo_doom_E1M1_door.zip",
     ),
 ]
 
@@ -484,7 +497,8 @@ def get_level(key: str) -> Level:
     """The level for a command-line key. doom_<MAP> works for every DOOM and
     DOOM II map, not only the ones listed above, <level>_extra gives any
     level the extra inputs, and <level>_memory an agent with a memory. For both,
-    use <level>_extra_memory. doom_E1M1_stage1 and _stage2 start near the exit."""
+    use <level>_extra_memory. doom_E1M1_stage1, _door and _stage2 start
+    near the exit."""
     if key.endswith("_memory"):
         return with_memory(get_level(key.removesuffix("_memory")))
     if key.endswith("_extra"):
@@ -500,7 +514,7 @@ def get_level(key: str) -> Level:
 
 KEYS_HELP = ", ".join(lv.key for lv in ALL_LEVELS if not lv.map_id) + (
     ", or doom_<MAP> for a full level (doom_E1M1..doom_E4M9, doom_MAP01..doom_MAP32)"
-    ", or doom_E1M1_stage1 / doom_E1M1_stage2 to start near that level's exit"
+    ", or doom_E1M1_stage1 / doom_E1M1_door / doom_E1M1_stage2 to start near that level's exit"
     ". Add _extra to any except basic_audio for the extra inputs, "
     "and _memory to any for an agent that remembers"
 )
