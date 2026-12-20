@@ -33,6 +33,10 @@ def main() -> None:
         help="large, smooth picture from a second game (default: on, except for basic_audio)",
     )
     parser.add_argument(
+        "--summary-json", metavar="FILE",
+        help="with --episodes, also write the average scores to this file",
+    )
+    parser.add_argument(
         "--record", nargs="?", const="", metavar="DIR",
         help="save a line and a picture every --record-every steps to DIR "
         "(default: logs/trajectories/<level>/<date_time>/), see trajectory_log.py",
@@ -42,6 +46,8 @@ def main() -> None:
         help="agent steps between records (default 9, about a second)",
     )
     args = parser.parse_args()
+    if args.summary_json and args.episodes is None:
+        parser.error("--summary-json needs --episodes")
     if args.record_every < 1:
         parser.error("--record-every must be at least 1")
     if args.skill is not None and args.level.skill is None:
@@ -63,6 +69,7 @@ def main() -> None:
         env_kwargs=args.level.skill_kwargs(args.skill),
         n_stack=args.level.n_stack,
         max_episodes=args.episodes,
+        summary_path=args.summary_json,
     )
 
 

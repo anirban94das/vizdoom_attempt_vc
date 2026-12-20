@@ -15,9 +15,12 @@ from datetime import datetime
 import numpy as np
 import pygame
 
+from constants import STEP_SECONDS
+from envs.actions import NO_BUTTON, action_names
 from envs.hd_view import make_hd_env
-from human_play import Episode, action_buttons, load_episodes, recordings_dir, save_episode
-from levels import KEYS_HELP, REWARD_KNOBS, level_argument
+from human_play import Episode, load_episodes, recordings_dir, save_episode
+from levels import KEYS_HELP, level_argument
+from reward_settings import UNSHAPED
 
 # For each key, the buttons it can press; the first one that the level has is
 # used. So the arrow keys turn, or sidestep in levels without turning.
@@ -34,7 +37,7 @@ KEYS = {
     pygame.K_e: ["USE"],
     **{getattr(pygame, f"K_{slot}"): [f"SELECT_WEAPON{slot}"] for slot in range(1, 8)},
 }
-STEPS_PER_MINUTE = 35 / 4 * 60
+STEPS_PER_MINUTE = 60 / STEP_SECONDS
 
 
 class Stop(Exception):
@@ -61,7 +64,7 @@ class Controls:
 
     def __init__(self, buttons: list[str]):
         self.keys = key_actions(buttons)
-        self.no_button = buttons.index("")
+        self.no_button = buttons.index(NO_BUTTON)
         self.last_used: dict[int, int] = {}
         self.step = 0
 
@@ -123,7 +126,7 @@ def play_episode(env, buttons: list[str]) -> Episode:
 
 def record(env, folder) -> None:
     """Records episodes until the player stops."""
-    buttons = action_buttons(env)
+    buttons = action_names(env)
     print("Keys:")
     for key, action in key_actions(buttons).items():
         print(f"  {pygame.key.name(key):6s} {buttons[action]}")
@@ -153,7 +156,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Doom difficulty; only for deadly_corridor and full levels (default 3).",
     )
     args = parser.parse_args(argv)
-    if args.level.policy != "CnnPolicy":
+    if not args.level.screen_only:
         parser.error(f"{args.level.key} can't be recorded: its agent sees more than the picture")
     if args.skill is not None and args.level.skill is None:
         parser.error(f"{args.level.key} has no --skill setting")
@@ -163,11 +166,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     # No bonuses, so the scores shown are the game's own.
-    no_bonuses = {key: 0.0 for key, _, _ in REWARD_KNOBS if key != "exploration_cell_size"}
-    env = make_hd_env(
-        args.level, **{**no_bonuses, "game_reward_scale": 1.0},
-        **args.level.skill_kwargs(args.skill),
-    )
+    env = make_hd_env(args.level, **UNSHAPED, **args.level.skill_kwargs(args.skill))
     folder = recordings_dir(args.level)
     try:
         record(env, folder)

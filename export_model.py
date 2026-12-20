@@ -8,7 +8,7 @@ Usage:
 The output is the scenario's models/latest/*.zip with export metadata
 (scenario, timestamp, package versions) embedded — still directly loadable
 with PPO.load, and importable on any copy of this project via
-import_model.py. Default destination: exports/ppo_<scenario>_<timestamp>.zip.
+import_model.py. Default destination: exports/<model file name>_<timestamp>.zip.
 See model_io.py for the mechanics; train_ui.py's Export button runs this
 script.
 """

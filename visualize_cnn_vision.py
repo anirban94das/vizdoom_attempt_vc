@@ -24,52 +24,40 @@ import argparse
 import sys
 from pathlib import Path
 
-import numpy as np
 import torch
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
 
 import visualize_cnn_diagnostics as diagnostics
+from constants import FRAMES_STACKED
+from envs.actions import action_names
 from levels import PROJECT_ROOT, get_level
-
-N_STACK = 4  # matches train_common's VecFrameStack(n_stack=4)
 
 
 def resolve_scenario(scenario: str, skill: int | None):
     """Level key -> (env factory, its kwargs, model path)."""
     level = get_level(scenario)
-    if level.policy != "CnnPolicy":
+    if not level.screen_only:
         sys.exit(f"{scenario} isn't supported (its model has more than the screen to go on).")
     if skill is not None and level.skill is None:
         sys.exit(f"{scenario} has no --skill setting")
     return level.make_env, level.skill_kwargs(skill), PROJECT_ROOT / level.model_path
 
 
-def action_labels(env) -> list[str]:
-    """Button names per Discrete action index, from the ViZDoom gymnasium
-    wrapper's button_map (one 0/1 vector per action)."""
-    unwrapped = env.unwrapped
-    names = [b.name for b in unwrapped.game.get_available_buttons()]
-    return [
-        "+".join(names[i] for i, pressed in enumerate(vec[: len(names)]) if pressed) or "NOOP"
-        for vec in unwrapped.button_map
-    ]
-
-
-def capture_agent_frame(diag, make_env_fn, env_kwargs: dict, warmup_steps: int, seed: int):
+def capture_agent_frame(diag, shape, make_env_fn, env_kwargs: dict, warmup_steps: int, seed: int):
     """Plays the scenario with the trained policy's own (argmax =
     deterministic) actions for warmup_steps steps and returns the stacked
-    observation it is then looking at, as (n_stack, H, W) uint8-range floats
-    - exactly what the policy sees, via the same env + VecFrameStack as
-    training - plus the per-action button labels."""
+    observation it is then looking at, as the network's input (shape is the
+    (n_stack, H, W) it takes) - exactly what the policy sees, via the same env +
+    VecFrameStack as training - plus the per-action button labels."""
     vec_env = DummyVecEnv([lambda: make_env_fn(render_mode=None, **env_kwargs)])
-    labels = action_labels(vec_env.envs[0])
-    vec_env = VecFrameStack(vec_env, n_stack=N_STACK)
+    labels = [name or "NOOP" for name in action_names(vec_env.envs[0])]
+    vec_env = VecFrameStack(vec_env, n_stack=shape[0])
     vec_env.seed(seed)
     device = next(diag.parameters()).device
     try:
         obs = vec_env.reset()
         for _ in range(warmup_steps):
-            x = torch.from_numpy(np.transpose(obs, (0, 3, 1, 2)).astype(np.float32) / 255.0).to(device)
+            x = diagnostics.to_frame01(obs[0], shape).unsqueeze(0).to(device)
             with torch.no_grad():
                 logits, _ = diag(x)
             obs, _, dones, _ = vec_env.step([int(torch.argmax(logits[0]))])
@@ -77,7 +65,7 @@ def capture_agent_frame(diag, make_env_fn, env_kwargs: dict, warmup_steps: int, 
                 obs = vec_env.reset()
     finally:
         vec_env.close()
-    return np.transpose(obs[0], (2, 0, 1)).astype(np.float32), labels
+    return diagnostics.to_frame01(obs[0], shape), labels
 
 
 def main() -> None:
@@ -85,7 +73,7 @@ def main() -> None:
     parser.add_argument("--scenario", required=True,
                         help="Scenario key: basic, deadly_corridor, defend_the_line, health_gathering, ... or doom_<MAP>.")
     parser.add_argument("--model", default=None, help="Model .zip (default: the scenario's models/latest/ file).")
-    parser.add_argument("--warmup-steps", type=int, default=N_STACK,
+    parser.add_argument("--warmup-steps", type=int, default=FRAMES_STACKED,
                         help="Agent steps to play before capturing the frame (default 4). Raise it to capture "
                              "mid-episode, e.g. once enemies are on screen.")
     parser.add_argument("--seed", type=int, default=0, help="Env seed; same seed + model = same frame (default 0).")
@@ -106,11 +94,11 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     torch.manual_seed(args.seed)
-    diag, _, n_actions = diagnostics.build_from_saved_model(str(model_path), device=args.device)
-    raw, labels = capture_agent_frame(diag, make_env_fn, env_kwargs, args.warmup_steps, args.seed)
+    diag, shape, n_actions = diagnostics.build_from_saved_model(str(model_path), device=args.device)
+    frame01, labels = capture_agent_frame(diag, shape, make_env_fn, env_kwargs, args.warmup_steps, args.seed)
     if len(labels) != n_actions:
         labels = [f"action {i}" for i in range(n_actions)]  # model/env mismatch
-    frame01 = diagnostics.to_frame01(raw).to(args.device)
+    frame01 = frame01.to(args.device)
 
     with torch.no_grad():
         logits, value = diag(frame01.unsqueeze(0))

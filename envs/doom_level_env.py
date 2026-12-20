@@ -33,6 +33,7 @@ from pathlib import Path
 
 import gymnasium as gym
 
+from constants import FRAME_SKIP, TICS_PER_SECOND
 from envs.common import make_vizdoom_env
 from envs.start_areas import StartArea
 
@@ -67,7 +68,6 @@ STAGES = {
         ),
     }
 }
-TICS_PER_SECOND = 35
 
 
 def resolve_game(map_id: str) -> tuple[str, Path | None]:
@@ -84,7 +84,7 @@ def resolve_game(map_id: str) -> tuple[str, Path | None]:
 def make_doom_level_env(
     map_id: str,
     render_mode: str | None = None,
-    frame_skip: int = 4,
+    frame_skip: int = FRAME_SKIP,
     doom_skill: int = 3,
     episode_timeout: int = 21000,
     map_exit_reward: float = 1000.0,

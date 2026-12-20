@@ -34,6 +34,13 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(backup.read_text(), "old model")
         self.assertEqual(list(self.target.parent.iterdir()), [self.target])
 
+    def test_refuses_another_levels_export(self):
+        with zipfile.ZipFile(self.source, "a") as zf:
+            zf.writestr(model_io.METADATA_NAME, '{"scenario": "doom_E1M1"}')
+        with self.assertRaises(model_io.ScenarioMismatchError):
+            model_io.import_model(self.source, "basic")
+        model_io.import_model(self.source, "doom_e1m1")  # the same level
+
     def test_interrupted_import_keeps_the_old_model(self):
         real_copy = model_io.shutil.copy2
 

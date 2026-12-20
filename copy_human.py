@@ -17,17 +17,18 @@ import torch as th
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv
 
+from constants import SCORE_SEED
+from envs.actions import NO_BUTTON
 from human_play import (
     Episode, human_model_path, load_episodes, recordings_dir, stack_frames, without_pauses,
 )
 from levels import KEYS_HELP, level_argument
-from train_common import ZERO_SHAPING_KWARGS
+from reward_settings import UNSHAPED
 from training_utils import atomic_save, evaluate_unshaped
 
 BATCH_SIZE = 64
 LEARNING_RATE = 1e-4
 CHECK_EVERY = 10  # every 10th episode is kept aside to check on
-CHECK_SEED = 5000  # same episodes as results.py
 
 
 class Spaces(gym.Env):
@@ -44,24 +45,26 @@ def new_agent(n_stack: int, n_actions: int, seed: int | None, device: str) -> PP
     return PPO("CnnPolicy", env, seed=seed, device=device, verbose=1)
 
 
-def examples(episodes: list[Episode], n_stack: int) -> tuple[th.Tensor, th.Tensor]:
+def examples(episodes: list[Episode], n_stack: int) -> tuple[np.ndarray, th.Tensor]:
     """Every picture stack worth learning from, and the action chosen there."""
     pictures, actions = [], []
     for episode in episodes:
-        keep = without_pauses(episode.actions, episode.buttons.index(""))
+        keep = without_pauses(episode.actions, episode.buttons.index(NO_BUTTON))
         pictures.append(stack_frames(episode.frames, n_stack)[keep])
         actions.append(episode.actions[keep])
-    return th.as_tensor(np.concatenate(pictures)), th.as_tensor(np.concatenate(actions)).long()
+    return np.concatenate(pictures), th.as_tensor(np.concatenate(actions)).long()
 
 
-def check(policy, pictures: th.Tensor, actions: th.Tensor) -> tuple[float, float]:
+def check(policy, pictures: np.ndarray, actions: th.Tensor) -> tuple[float, float]:
     """(loss, share of steps where the agent's top choice is the person's)."""
     loss = correct = 0.0
     policy.set_training_mode(False)
     with th.no_grad():
-        for batch, target in zip(pictures.split(256), actions.split(256)):
+        for start in range(0, len(actions), 256):
+            batch, target = pictures[start:start + 256], actions[start:start + 256]
             target = target.to(policy.device)
-            choices = policy.get_distribution(batch.to(policy.device)).distribution
+            # obs_to_tensor puts the channels where the network wants them.
+            choices = policy.get_distribution(policy.obs_to_tensor(batch)[0]).distribution
             loss -= choices.log_prob(target).sum().item()
             correct += (choices.probs.argmax(1) == target).sum().item()
     return loss / len(actions), correct / len(actions)
@@ -87,7 +90,8 @@ def copy_play(model: PPO, episodes: list[Episode], n_stack: int, epochs: int) ->
     for epoch in range(1, epochs + 1):
         policy.set_training_mode(True)
         for picks in th.randperm(len(actions)).split(BATCH_SIZE):
-            batch, target = pictures[picks].to(policy.device), actions[picks].to(policy.device)
+            batch = policy.obs_to_tensor(pictures[picks.numpy()])[0]
+            target = actions[picks].to(policy.device)
             loss = -policy.get_distribution(batch).log_prob(target).mean()
             optimizer.zero_grad()
             loss.backward()
@@ -144,12 +148,12 @@ def main() -> None:
         f"Saved {path}"
     )
     if args.episodes:
-        settings = {**ZERO_SHAPING_KWARGS, **level.skill_kwargs(args.skill)}
+        settings = {**UNSHAPED, **level.skill_kwargs(args.skill)}
         print(f"Your average score: {np.mean([episode.score for episode in episodes]):.2f}")
         for name, top_choice in (("its top choice", True), ("random choices", False)):
             score = evaluate_unshaped(
                 model, level.make_env, settings, level.n_stack, args.episodes,
-                seed=CHECK_SEED, deterministic=top_choice,
+                seed=SCORE_SEED, deterministic=top_choice,
             )
             print(f"The copy's average with {name}: {score['mean_reward']:.2f} "
                   f"+/- {score['std_error']:.2f} over {args.episodes} episodes", flush=True)

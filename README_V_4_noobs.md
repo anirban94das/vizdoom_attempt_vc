@@ -134,7 +134,7 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 
 ## Where things live
 
-- `envs/` — the Gymnasium environment setup: shared screen preprocessing in `common.py`, the reward bonuses in `reward_shaping.py`, and the two special cases (sound, and full DOOM levels)
+- `envs/` — the Gymnasium environment setup: `common.py` puts the game together, `snapshot.py` reads what is happening in it, `reward_shaping.py` pays the bonuses, `agent_view.py` makes the picture the agent sees, and `doom_level_env.py` handles the full DOOM levels
 - `train.py` and `watch.py` — train or watch one level: `python train.py basic`. The shared machinery lives in `train_common.py`
 - `watch_all.py` — the "highlight reel": watches every trained level in turn (what the UI's Watch All button does)
 - `levels.py` — everything that differs between levels, one entry each: rewards, training length, model file, description. To change or add a level, edit this file

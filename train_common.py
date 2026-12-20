@@ -23,8 +23,7 @@ positive values to a pinned -300 and never recovered, reproduced twice under
 a fixed seed) - the smaller, noisier rollout makes a single runaway update
 more likely across every scenario, not just deadly_corridor, so every
 scenario now gets the same 0.03 KL circuit breaker by default. --ent-coef
-stays 0.0 by default (deadly_corridor's 0.01 floor-of-exploration override
-is level-specific, set in levels.py).
+defaults to the level's own value, 0.01 on every level (see levels.py).
 
 PPO_HYPERPARAMS below (future-enhancements item 3, "Atari-style PPO
 hyperparameters") applies to every scenario the same way: SB3's own
@@ -38,7 +37,7 @@ atari.yml uses) rather than SB3's generic defaults.
 """
 
 import argparse
-import time
+import json
 from pathlib import Path
 from typing import Callable
 
@@ -48,10 +47,11 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, VecEnv, VecFrameStack
 
 from agent_memory import agent_class, load_agent
+from constants import FRAMES_STACKED, GAMMA, STEP_SECONDS
 from envs.launch import launch_workers
 from game_workers import make_game_workers
-from levels import REWARD_KNOBS
 from reward_norm import attach_reward_stats, wrap_reward_normalization
+from reward_settings import REWARDS_OFF, UNSHAPED
 from training_utils import (
     BEST_MODEL_EPISODES,
     BestModelKeeper,
@@ -60,6 +60,7 @@ from training_utils import (
     UnshapedEvalCallback,
     ValueWarmUp,
     atomic_save,
+    play_episode,
 )
 
 # Same physical-core reasoning as always: 8 physical cores on this machine,
@@ -138,16 +139,8 @@ PPO_HYPERPARAMS: dict[str, object] = dict(
     n_epochs=4,
     clip_range=0.1,
     learning_rate=linear_schedule(INITIAL_LEARNING_RATE),
+    gamma=GAMMA,
 )
-
-# Every bonus off and the game's own reward kept whole: overlaying this on any
-# scenario's env_kwargs yields its built-in, unshaped reward - used by
-# UnshapedEvalCallback below and reused as-is by ablation.py.
-# exploration_cell_size is left out because it's a grid size, not a bonus (0
-# would divide by zero in envs.reward_shaping.current_cell).
-ZERO_SHAPING_KWARGS: dict[str, float] = {
-    key: 0.0 for key, _flag, _label in REWARD_KNOBS if key != "exploration_cell_size"
-} | {"game_reward_scale": 1.0}
 
 
 def start_games(
@@ -177,7 +170,8 @@ def start_games(
 def make_callbacks(
     make_env_fn: Callable,
     env_kwargs: dict,
-    scenario: str,
+    run_id: str,
+    level_key: str | None,
     model_path: Path,
     n_stack: int,
     eval_freq: int,
@@ -191,23 +185,25 @@ def make_callbacks(
     SB3 counts one callback step per N_ENVS real timesteps."""
     best_model = None
     if save_best:
-        knob_names = {key for key, _flag, _label in REWARD_KNOBS}
         best_model = BestModelKeeper(
             model_path.parent.parent / "best" / model_path.name,
             # The episode count is included because scores over different
             # episodes can't be compared: older 5-episode records are archived.
-            config={k: v for k, v in env_kwargs.items() if k not in knob_names}
+            config={k: v for k, v in env_kwargs.items() if k not in REWARDS_OFF}
             | {"eval_episodes": BEST_MODEL_EPISODES},
         )
     return [
         OverwriteCheckpointCallback(
             save_freq=max(10_000 // N_ENVS, 1), save_path=model_path, verbose=1
         ),
-        EpisodeRecapCallback(scenario=scenario, history_path=history_path, seed=seed),
+        EpisodeRecapCallback(
+            run_id=run_id, level_key=level_key, history_path=history_path, seed=seed
+        ),
         UnshapedEvalCallback(
-            scenario=scenario,
+            run_id=run_id,
+            level_key=level_key,
             make_env_fn=make_env_fn,
-            unshaped_env_kwargs={**env_kwargs, **ZERO_SHAPING_KWARGS},
+            unshaped_env_kwargs={**env_kwargs, **UNSHAPED},
             history_path=history_path,
             eval_freq=max(eval_freq // N_ENVS, 1),
             n_eval_episodes=n_eval_episodes,
@@ -254,22 +250,24 @@ def make_model(
 def run_training(
     make_env_fn: Callable,
     env_kwargs: dict,
-    scenario: str,
+    run_id: str,
     model_path: str | Path,
     total_timesteps: int,
     args: argparse.Namespace,
     warm_start_path: str | Path | None = None,
     policy: str = "CnnPolicy",
-    n_stack: int = 4,
+    n_stack: int = FRAMES_STACKED,
     eval_freq: int = 50_000,
     n_eval_episodes: int = 5,
     seed: int | None = None,
     history_path: str | Path = "logs/training_history.jsonl",
     save_best: bool = True,
+    level_key: str | None = None,
 ) -> None:
     """The whole training run: start_games, make_callbacks, make_model, learn
-    for total_timesteps ADDITIONAL steps, save. `scenario` names
-    the TensorBoard run, the recap history line, and nothing else.
+    for total_timesteps ADDITIONAL steps, save. run_id names the
+    TensorBoard run and, with level_key, labels the history lines ("run" and
+    "level"); neither changes the training.
 
     eval_freq/n_eval_episodes control UnshapedEvalCallback (see
     training_utils.py): every eval_freq real timesteps it plays
@@ -311,7 +309,7 @@ def run_training(
     # knob-set left ~N_ENVS idle workers (~0.5 GB each) alive for the rest.
     try:
         callbacks = make_callbacks(
-            make_env_fn, env_kwargs, scenario, model_path, n_stack,
+            make_env_fn, env_kwargs, run_id, level_key, model_path, n_stack,
             eval_freq, n_eval_episodes, seed, Path(history_path), save_best,
         )
         if start == "warm_start" and getattr(args, "from_human", False):
@@ -322,7 +320,7 @@ def run_training(
         )
         model.learn(
             total_timesteps=total_timesteps,
-            tb_log_name=scenario,
+            tb_log_name=run_id,
             callback=callbacks,
             # A warm start counts from zero: the weights carry over, but they
             # were trained on a different reward.
@@ -333,25 +331,23 @@ def run_training(
         vec_env.close()
 
 
-# Real time for one agent step: frame_skip=4 game tics, at Doom's 35 tics a second.
-WATCH_STEP_SECONDS = 4 / 35
-
-
 def run_watch(
     make_env_fn: Callable,
     model_path: str | Path,
     env_kwargs: dict | None = None,
-    n_stack: int = 4,
+    n_stack: int = FRAMES_STACKED,
     max_episodes: int | None = None,
+    summary_path: str | Path | None = None,
 ) -> None:
     """The whole watch loop: single visible env (DummyVecEnv, its own window),
     reload the scenario's fixed model file before every episode so behavior
     updates live while training overwrites that file in place.
 
     Prints a one-line scoreboard per episode. Loops forever unless
-    max_episodes is given. After that many episodes it prints a
-    `[watch done]` summary line (parsed by watch_all.py), closes the window and returns, which is what
-    lets watch_all.py / train_ui.py's "Watch All..." step through levels."""
+    max_episodes is given. After that many episodes it prints a summary, also
+    writes it to summary_path as JSON if given (watch_all.py reads that), closes
+    the window and returns, which is what lets watch_all.py / train_ui.py's
+    "Watch All..." step through levels."""
     if max_episodes is not None and max_episodes < 1:
         raise ValueError(f"--episodes must be >= 1, got {max_episodes}")
 
@@ -373,22 +369,8 @@ def run_watch(
             print(f"Loading {model_path}", flush=True)
             model = load_agent(model_path, env=vec_env, device="cuda")
 
-            obs = vec_env.reset()
-            memory = None  # see agent_memory.py
-            done = False
-            ep_reward = 0.0
-            stats: dict = {}
-            while not done:
-                step_start = time.perf_counter()
-                action, memory = model.predict(obs, state=memory, deterministic=True)
-                obs, reward, dones, infos = vec_env.step(action)
-                ep_reward += float(reward[0])
-                done = dones[0]
-                if done:
-                    stats = infos[0].get("episode_stats", {})
-                # Whatever is left of the step, so the game plays at normal speed.
-                time.sleep(max(0.0, WATCH_STEP_SECONDS - (time.perf_counter() - step_start)))
-
+            # At the speed a person would play it.
+            ep_reward, stats = play_episode(model, vec_env, step_seconds=STEP_SECONDS)
             rewards.append(ep_reward)
             credited.append(float(stats.get("credited_kills", 0)))
             # Reward is the *shaped* one: the watch env uses the scenario's
@@ -401,11 +383,18 @@ def run_watch(
                 f"cells {stats.get('cells_explored', 0)}",
                 flush=True,
             )
+        summary = {
+            "episodes": len(rewards),
+            "mean_reward": sum(rewards) / len(rewards),
+            "mean_credited_kills": sum(credited) / len(credited),
+        }
         print(
-            f"[watch done] {model_path}: avg reward {sum(rewards) / len(rewards):.1f} "
-            f"avg credited kills {sum(credited) / len(credited):.1f} "
+            f"[watch done] {model_path}: avg reward {summary['mean_reward']:.1f} "
+            f"avg credited kills {summary['mean_credited_kills']:.1f} "
             f"over {len(rewards)} episodes",
             flush=True,
         )
+        if summary_path is not None:
+            Path(summary_path).write_text(json.dumps(summary), encoding="utf-8")
     finally:
         vec_env.close()

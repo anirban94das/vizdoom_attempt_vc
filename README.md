@@ -291,7 +291,7 @@ Every training run that finishes (CLI or via `train_ui.py`) ends with a printed 
 
 This real example shows why the recap matters: reward went up while hits fell to zero, so the agent got better at scoring and stopped shooting.
 
-The same numbers are appended as one JSON line to `logs/training_history.jsonl`, so past runs' recaps accumulate over time instead of only being visible in that run's console output. Stats are tracked for every scenario regardless of whether its reward-shaping bonuses are on (`envs/common.py`'s `EpisodeStatsWrapper`).
+The same numbers are appended as one JSON line to `logs/training_history.jsonl`, so past runs' recaps accumulate over time instead of only being visible in that run's console output. Stats are tracked for every scenario regardless of whether its reward-shaping bonuses are on (`RewardsAndStats` in `envs/reward_shaping.py`).
 
 Every run also gets a second, more trustworthy signal for free: every 50k timesteps, `training_utils.UnshapedEvalCallback` plays 5 deterministic episodes with every reward-shaping bonus forced to 0.0 and logs the result (`eval/mean_reward_unshaped` + per-stat) to TensorBoard and as `"kind": "unshaped_eval"` lines in the same `training_history.jsonl` — unlike `ep_rew_mean`, tweaking a bonus doesn't move this number by itself (though 5 episodes is a small sample). It then replays the same episodes with the agent's random choices left in, as in training, and logs that as `eval/mean_reward_sampled`: if it's much higher, always taking the top choice may be getting the agent stuck. The best-scoring model so far is also kept in `models/best/`; a model only gets there by beating the old best over 20 episodes. See "Reward-shaping ablation" below for what uses it.
 
@@ -420,20 +420,24 @@ Warm starts (used only when no checkpoint exists yet): `train.py deadly_corridor
 ## Project structure
 
 ```
-envs/common.py                    Shared env plumbing: raw-env launcher (per-
-                                   process ZDoom config, RES_160X120, forced
-                                   RGB24) and the standard screen pipeline
-                                   (grayscale -> 84x84 -> (84,84,1),
-                                   frame_skip=4)
+constants.py                      Numbers several parts must agree on: game speed,
+                                   frame skip, stacked frames, discount, seeds
+reward_settings.py                The one list of reward settings: flag, UI text
+                                   and "off" value of each
+envs/common.py                    Creates the game every level trains on, as a
+                                   stack of the pieces below
+envs/snapshot.py                  Reads everything we need from the game, once
+                                   per step
 envs/reward_shaping.py            Opt-in reward bonuses + always-on episode
                                    stats
+envs/agent_view.py                What the agent sees: gray 84x84 picture, plus
+                                   extra inputs or sound on some levels
+envs/actions.py                   Which button each action number presses
 envs/extra_inputs.py              Optional enemy/item markings and status
                                    numbers for <level>_extra
 agent_memory.py                   Agents with a memory (<level>_memory):
                                    picks PPO or RecurrentPPO, loads either
 envs/hd_view.py                   The large second picture shown when watching
-envs/basic_audio_env.py           The one Dict-observation env: screen + raw
-                                   audio waveform, for MultiInputPolicy
 envs/doom_level_env.py            Full DOOM/DOOM II levels: picks the env id
                                    from the map, auto-detects wads/doom*.wad,
                                    falls back to bundled Freedoom, sets
@@ -560,8 +564,8 @@ The 2231 model is the saved one. Don't resume a model from before this change: i
 ## Known gotchas (handled unless marked unfixed; documented so they don't get "fixed" twice)
 
 - **`viz_instance_id is write protected`** — happens when multiple `SubprocVecEnv` workers launch simultaneously and all default to the same `_vizdoom.ini` in the working directory; they race on a ZDoom cvar used for shared-memory IPC naming. Fixed by giving each worker process a unique `doom_config_path` (`configs/vizdoom_<pid>.ini`) in `envs/common.py`.
-- **`gymnasium.wrappers.ResizeObservation` silently drops a size-1 channel dim.** It *declares* an output shape of `(84, 84, 1)` but internally calls `cv2.resize`, which returns `(84, 84)` for single-channel input — the declared and actual shapes disagree, and this breaks `VecFrameStack` downstream. Fixed by resizing the plain 2D grayscale image (`keep_dim=False`), then explicitly restoring the channel dim with `ReshapeObservation(env, (84, 84, 1))`.
-- **Some scenario cfgs declare `screen_format = GRAY8`** (`rocket_basic`, `simpler_basic`), which arrives single-channel and would crash the grayscale step. `envs/common.py` forces `RGB24` at `gym.make` time for every scenario (a no-op for the rest).
+- **`gymnasium.wrappers.ResizeObservation` silently drops a size-1 channel dim.** It *declares* an output shape of `(84, 84, 1)` but internally calls `cv2.resize`, which returns `(84, 84)` for single-channel input — the declared and actual shapes disagree, and this breaks `VecFrameStack` downstream. Fixed by not using it: `envs/agent_view.py` resizes the 2D gray image and adds the channel itself.
+- **Some scenario cfgs declare `screen_format = GRAY8`** (`rocket_basic`, `simpler_basic`), whose gray differs from the one the agent is trained on. `envs/common.py` forces `RGB24` at `gym.make` time for every scenario (a no-op for the rest).
 - **The full-game cfgs enable ViZDoom's audio buffer**, which requires a working OpenAL device and fails at `DoomGame.init()` without one. `envs/doom_level_env.py` disables audio (and automap) buffers; only `basic_audio` keeps audio on, intentionally.
 - **Training speed with several workers (fixed 2026-12-15).** Steps used to stall for tens of milliseconds waiting on Windows' default ~15.6 ms timer. Each worker now asks for a 1 ms timer, which took 12-worker stepping from about 200 to 1,160-1,450 steps/s, and a 20k-step `basic` training run from 136 s to 49 s.
 - **Training used to freeze at startup (fixed 2026-12-15).** Two game engines starting at the same moment could pick the same internal id, leaving one worker waiting forever. Engines now start one at a time, a launch stuck for 30 s is ended, and training restarts its workers automatically (up to 3 tries). The unshaped eval also plays the same fixed episodes every time now, so scores are comparable between runs, though 5 episodes is still a small sample. See `CLAUDE.md` → "Known gotchas".

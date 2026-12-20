@@ -19,7 +19,8 @@ import copy_human
 import record_human
 import train
 import watch
-from human_play import Episode, action_buttons, load_episodes, save_episode, stack_frames, without_pauses
+from envs.actions import action_names, press
+from human_play import Episode, load_episodes, save_episode, stack_frames, without_pauses
 from levels import Level
 from record_human import Controls, Restart, Stop, key_actions
 from training_utils import ValueWarmUp
@@ -91,9 +92,7 @@ class RecordingsTest(unittest.TestCase):
         for _ in range(8):
             stacks.append(env.step(np.array([0]))[0][0])
         frames = np.stack([stack[..., -1:] for stack in stacks])
-        np.testing.assert_array_equal(
-            stack_frames(frames, 4).transpose(0, 2, 3, 1), np.stack(stacks)
-        )
+        np.testing.assert_array_equal(stack_frames(frames, 4), np.stack(stacks))
 
     def test_only_long_pauses_are_left_out(self):
         actions = np.array([1, 0, 0, 1] + [0] * 9 + [2, 0])
@@ -110,7 +109,10 @@ class ControlsTest(unittest.TestCase):
             ]),
             button_map=[np.array([0, 0]), np.array([0, 1]), np.array([1, 0])],
         )
-        self.assertEqual(action_buttons(SimpleNamespace(unwrapped=game)), BUTTONS)
+        env = SimpleNamespace(unwrapped=game)
+        self.assertEqual(action_names(env), BUTTONS)
+        self.assertEqual(press(env, "TURN_RIGHT"), [0.0, 1.0])
+        self.assertEqual(press(env), [0.0, 0.0])
 
     def test_arrows_turn_or_else_sidestep(self):
         self.assertEqual(key_actions(BUTTONS)[pygame.K_LEFT], 2)
@@ -138,7 +140,7 @@ class RecordTest(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(record_human, "read_keys", side_effect=keys),
-            mock.patch.object(record_human, "action_buttons", return_value=BUTTONS),
+            mock.patch.object(record_human, "action_names", return_value=BUTTONS),
             mock.patch.object(pygame.display, "set_caption"),
         ):
             quiet(record_human.record, game, Path(tmp))

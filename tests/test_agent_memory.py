@@ -15,6 +15,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
 
 import train_common
+import training_utils
 from agent_memory import has_memory, load_agent
 from levels import get_level
 from reward_norm import saved_reward_stats, wrap_reward_normalization
@@ -92,7 +93,7 @@ class CarryMemoryTest(unittest.TestCase):
         agent = CountingAgent()
         with (
             mock.patch.object(train_common, "load_agent", return_value=agent),
-            mock.patch.object(train_common.time, "sleep"),
+            mock.patch.object(training_utils.time, "sleep"),
         ):
             # __file__ only has to exist.
             train_common.run_watch(
@@ -172,7 +173,7 @@ class LevelNamesTest(unittest.TestCase):
         level = get_level("my_way_home_extra_memory")
         self.assertTrue(level.extra_inputs)
         self.assertEqual(level.policy, "MultiInputLstmPolicy")
-        for bad in ("my_way_home_memory_extra", "basic_memory_memory", "nope_memory"):
+        for bad in ("basic_memory_memory", "basic_memory_extra_memory", "nope_memory"):
             with self.assertRaises(ValueError):
                 get_level(bad)
 
