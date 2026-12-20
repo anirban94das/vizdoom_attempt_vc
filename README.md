@@ -359,6 +359,7 @@ Watch the agent actually play, live, in a second terminal (reloads the latest sa
 python watch.py basic
 python watch.py doom_E1M1 --skill 3
 python watch.py defend_the_line --episodes 3   # stop after N episodes
+python watch.py defend_the_line --episodes 3 --record   # also save what it sees, see below
 python watch.py health_gathering --no-hd       # small picture, for a slower computer
 ```
 
@@ -594,7 +595,7 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels — **built, mixed results**: `<level>_memory` (see Usage). Promising on `health_gathering_supreme` (1817, 1771, 1302 against 1582), no clear gain on `my_way_home` (see Status); details in `CLAUDE.md` → "Design note for item 4" | Four stacked frames can't remember which corridor was already visited |
 | 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs. **Planned for `doom_E1M1`**: learn it backwards, from beside the exit switch to the real start. **Stage 1 works** (`doom_E1M1_stage1`): three of three agents press the switch every time. With a stage in between that starts at the exit room's door (`doom_E1M1_door`), stage 2 (`doom_E1M1_stage2`) works too: from the room before the exit room, three agents finish 45, 31 and 48 of 52 tries, against 2, 17 and 2 without it. Next: start further back. The plan is in `CLAUDE.md` → "Design note for item 5" | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
 | 6 | **Game-variable HUD vector alongside pixels** — **built, clear gain on all five levels compared**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage and Status) | Stops the CNN having to learn to read on-screen numbers |
-| 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
+| 7 | **Option B groundwork: log text state summaries + screenshots** — **recording built**: `watch.py --record` saves health, ammo, position, recent actions, what's on screen and a picture every second, to `logs/trajectories/`. Not built yet: trying a local language model on them | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Learn from a human first** — **built, solved `my_way_home`**: six minutes of a person's play, then 300k steps of training (see Status). It didn't work on `deadly_corridor` (14 rounds) or `predict_position` (10 hits), where the copies only ran forward or did nothing. `record_human.py` (you play), `copy_human.py` (a new agent learns to press your buttons), then `train.py <level> --from-human` | Skips the random-wandering phase; most useful where the goal is hard to find by chance, like `my_way_home` |
 | 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), ~~results table~~ (**done**: `results.py`) | Keeps many experiments comparable |
 | 10 | ~~**Fix multi-worker stalls**~~ — done with a 1 ms Windows timer; a fresh benchmark confirmed `N_ENVS = 12` (14 didn't fit in memory) | About 2.8x faster training on `basic` |
