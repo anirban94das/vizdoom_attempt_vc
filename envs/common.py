@@ -1,14 +1,12 @@
-"""Shared Gymnasium env factory for ViZDoom scenarios.
+"""Creates the game every level trains on, from a stack of wrappers.
 
-Preprocessing pipeline used by every level except basic_audio: strips the Dict observation down to the raw
-screen buffer, then grayscale -> resize to 84x84 -> explicit reshape back to
-(84, 84, 1) so stable-baselines3's CnnPolicy gets a consistent channel-last
-uint8 frame regardless of scenario. Frame-stacking is applied at the vec-env
-level (train_common's VecFrameStack) rather than here, so each
-SubprocVecEnv worker only ships one new frame across the process pipe per
-step instead of a full 4-frame stack.
+From the game outwards:
 
-Reward bonuses and per-episode stats live in envs/reward_shaping.py.
+1. ViZDoom's own env, launched safely (make_raw_vizdoom_env, envs/launch.py).
+2. RandomStart, only for levels that start somewhere else (envs/start_areas.py).
+3. ReadGame: reads everything we need once per step (envs/snapshot.py).
+4. RewardsAndStats: the bonuses and the episode stats (envs/reward_shaping.py).
+5. AgentView: the picture, and any other inputs, for the agent (envs/agent_view.py).
 """
 
 import ctypes
@@ -19,12 +17,14 @@ from pathlib import Path
 import gymnasium as gym
 import vizdoom as vzd
 import vizdoom.gymnasium_wrapper  # noqa: F401  (registers Vizdoom* env ids)
-from gymnasium.wrappers import GrayscaleObservation, ReshapeObservation, ResizeObservation
 
-from envs.extra_inputs import ExtraInputs
+from constants import FRAME_SKIP
+from envs.agent_view import AgentView
 from envs.launch import EngineLaunch, engine_lock
-from envs.reward_shaping import SHAPING_KNOBS, apply_stats_and_reward_shaping
+from envs.reward_shaping import RewardsAndStats
+from envs.snapshot import ReadGame
 from envs.start_areas import RandomStart, StartArea
+from reward_settings import REWARDS_OFF
 
 CONFIG_DIR = Path("configs")
 
@@ -51,17 +51,6 @@ def use_fine_windows_timer() -> None:
         ctypes.windll.winmm.timeBeginPeriod(1)
 
 
-class ScreenOnlyObservation(gym.ObservationWrapper):
-    """Discards gamevariables and exposes only the raw screen buffer."""
-
-    def __init__(self, env: gym.Env):
-        super().__init__(env)
-        self.observation_space = env.observation_space["screen"]
-
-    def observation(self, obs):
-        return obs["screen"]
-
-
 class TimeoutAsTruncation(gym.Wrapper):
     """Reports running out of time as truncation only, not as termination.
 
@@ -69,42 +58,28 @@ class TimeoutAsTruncation(gym.Wrapper):
     *and* truncated=True. stable-baselines3 only bootstraps the value of the
     final state when `truncated and not terminated`, so every timeout was
     learned from as if the agent had died there - backwards for scenarios
-    where reaching the timeout is success (health_gathering).
+    where reaching the timeout is success (health_gathering). Dying on the very
+    tic the timer runs out still counts as termination.
 
-    The wrapper also returns an all-zero observation on the final step. SB3
-    feeds that observation to the value network when bootstrapping, so on a
-    timeout the last real observation is returned instead of a black frame.
-    Dying on the very tic the timer runs out still counts as termination."""
-
-    def __init__(self, env: gym.Env):
-        super().__init__(env)
-        self._last_obs = None
-
-    def reset(self, **kwargs):
-        obs, info = self.env.reset(**kwargs)
-        self._last_obs = obs
-        return obs, info
+    SB3 also needs a real last picture to bootstrap from, and ViZDoom returns a
+    black one: ReadGame (envs/snapshot.py) keeps the last real one."""
 
     def step(self, action):
         obs, reward, terminated, truncated, info = self.env.step(action)
         if truncated and not self.unwrapped.game.is_player_dead():
             terminated = False
-            obs = self._last_obs
-        self._last_obs = obs
         return obs, reward, terminated, truncated, info
 
 
 def make_raw_vizdoom_env(
     env_id: str,
     render_mode: str | None = None,
-    frame_skip: int = 4,
+    frame_skip: int = FRAME_SKIP,
     screen_resolution: vzd.ScreenResolution = vzd.ScreenResolution.RES_160X120,
     **extra_game_kwargs,
 ) -> gym.Env:
     """Creates the bare gym.make(...) env with the per-process config file and
-    guarded engine launch, before any observation/reward wrapping. Split out from
-    make_vizdoom_env so envs that need a different observation pipeline (e.g.
-    basic_audio's screen+audio dict) can reuse the launch logic.
+    guarded engine launch, before any observation/reward wrapping.
 
     extra_game_kwargs are forwarded to gym.make: the gymnasium wrapper passes
     unknown kwargs to DoomGame.set_config() after loading the scenario's .cfg,
@@ -137,8 +112,7 @@ def make_raw_vizdoom_env(
             # Force a uniform 3-channel screen buffer. Most scenario .cfgs use
             # CRCGCB (which the gymnasium wrapper silently coerces to RGB24
             # anyway), but rocket_basic.cfg / simpler_basic.cfg declare GRAY8,
-            # which the wrapper keeps as single-channel — that would break the
-            # GrayscaleObservation step below, which expects 3 channels in.
+            # and the engine's gray differs from the one AgentView makes.
             screen_format=vzd.ScreenFormat.RGB24,
             **extra_game_kwargs,
         )
@@ -148,18 +122,21 @@ def make_raw_vizdoom_env(
 def make_vizdoom_env(
     env_id: str,
     render_mode: str | None = None,
-    frame_skip: int = 4,
+    frame_skip: int = FRAME_SKIP,
     screen_resolution: vzd.ScreenResolution = vzd.ScreenResolution.RES_160X120,
     extra_inputs: bool = False,
+    sound: bool = False,
     start_areas: tuple[StartArea, ...] = (),
     **kwargs,
 ) -> gym.Env:
-    """The full env a scenario trains on: engine, stats and reward shaping,
-    then the 84x84 grayscale screen. kwargs may mix reward settings
-    (reward_shaping.SHAPING_KNOBS) with extra game settings, which go to
-    make_raw_vizdoom_env. extra_inputs: see envs/extra_inputs.py. start_areas:
-    start there instead of at the map's own start, see envs/start_areas.py."""
-    shaping = {name: kwargs.pop(name) for name in SHAPING_KNOBS if name in kwargs}
+    """The full env a scenario trains on, see the top of this file. kwargs may
+    mix reward settings (reward_settings.py) with extra game settings, which go
+    to make_raw_vizdoom_env. extra_inputs and sound: see envs/agent_view.py.
+    start_areas: start there instead of at the map's own start.
+
+    sound needs a working OpenAL device: if the game fails to start on a level
+    with sound, check that first."""
+    rewards = {name: kwargs.pop(name) for name in REWARDS_OFF if name in kwargs}
     if extra_inputs:
         kwargs["labels_buffer_enabled"] = True
     env = make_raw_vizdoom_env(
@@ -171,12 +148,5 @@ def make_vizdoom_env(
     )
     if start_areas:
         env = RandomStart(env, start_areas)
-    env = apply_stats_and_reward_shaping(env, **shaping)
-    env = ScreenOnlyObservation(env)
-    env = GrayscaleObservation(env, keep_dim=False)
-    # ResizeObservation calls cv2.resize, which silently drops a size-1
-    # channel dim (bug: it declares shape (84, 84, 1) but returns (84, 84)).
-    # Resize on the plain 2D grayscale image, then add the channel dim back.
-    env = ResizeObservation(env, shape=(84, 84))
-    env = ReshapeObservation(env, (84, 84, 1))
-    return ExtraInputs(env) if extra_inputs else env
+    env = RewardsAndStats(ReadGame(env), **rewards)
+    return AgentView(env, extra_inputs=extra_inputs, sound=sound)

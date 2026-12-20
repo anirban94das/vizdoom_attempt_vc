@@ -10,6 +10,7 @@ from unittest import mock
 import vizdoom as vzd
 
 from envs import doom_level_env
+from envs.actions import action_names
 from levels import ALL_LEVELS, E1M1_STAGES, get_level
 from train import parse_args
 
@@ -81,11 +82,7 @@ class StageGameTest(unittest.TestCase):
 
     def test_door_starts_face_the_door_and_can_be_finished(self):
         env = self.make("doom_E1M1_door", exploration_bonus_per_cell=0.0)
-        names = [b.name for b in env.unwrapped.game.get_available_buttons()]
-        action = {
-            names[list(row).index(1)]: i
-            for i, row in enumerate(env.unwrapped.button_map) if sum(row)
-        }
+        action = {name: i for i, name in enumerate(action_names(env))}
         tried = 0
         env.reset(seed=3)
         while tried < 4:
@@ -133,11 +130,7 @@ class StageGameTest(unittest.TestCase):
         """A scripted player walks from each start area to the switch; None
         starts on the far side of the next room."""
         env = self.make(key, exploration_bonus_per_cell=0.0)
-        names = [b.name for b in env.unwrapped.game.get_available_buttons()]
-        action = {
-            names[list(row).index(1)]: i
-            for i, row in enumerate(env.unwrapped.button_map) if sum(row)
-        }
+        action = {name: i for i, name in enumerate(action_names(env))}
         # North through the passage, west across the next room, south through the door.
         rest = [(224, 1320), (224, 1540), (-224, 1540), (-224, 1300), (-400, 1296)]
         routes = {area: rest[2:] if first is None else first + rest for area, first in starts.items()}
@@ -180,11 +173,7 @@ class StageGameTest(unittest.TestCase):
 
     def test_turning_to_the_switch_and_pressing_it_finishes(self):
         env = self.make("doom_E1M1_stage1", exploration_bonus_per_cell=0.0)
-        names = [b.name for b in env.unwrapped.game.get_available_buttons()]
-        action = {
-            names[list(row).index(1)]: i
-            for i, row in enumerate(env.unwrapped.button_map) if sum(row)
-        }
+        action = {name: i for i, name in enumerate(action_names(env))}
         for i in range(5):
             env.reset(seed=3 if i == 0 else None)
             done = False

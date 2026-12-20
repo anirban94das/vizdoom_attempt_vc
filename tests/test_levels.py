@@ -4,22 +4,25 @@ import contextlib
 import io
 import pickle
 import unittest
+from unittest import mock
 
 import gymnasium as gym
 
 import envs.common  # noqa: F401  -- registers the scenarios
-from levels import ALL_LEVELS, REWARD_KNOBS, get_level
+import model_io
+import train
+from levels import ALL_LEVELS, get_level
+from reward_settings import REWARDS_OFF
 from train import parse_args
 
 
 class LevelsTest(unittest.TestCase):
     def test_records_are_valid(self):
         self.assertEqual(len({level.key for level in ALL_LEVELS}), len(ALL_LEVELS))
-        knobs = {key for key, _flag, _label in REWARD_KNOBS}
         for level in ALL_LEVELS:
             with self.subTest(level.key):
                 self.assertIs(get_level(level.key), level)
-                self.assertLessEqual(set(level.rewards), knobs)
+                self.assertLessEqual(set(level.rewards), set(REWARDS_OFF))
                 self.assertTrue(level.description)
                 if not level.map_id:
                     self.assertIn(level.env_id, gym.registry)
@@ -30,6 +33,29 @@ class LevelsTest(unittest.TestCase):
         for bad in ("doom_E5M1", "doom_MAP33", "bsaic"):
             with self.assertRaises(ValueError):
                 get_level(bad)
+
+    def test_additions_work_in_either_order(self):
+        for name in ("my_way_home", "deadly_corridor"):
+            one, other = (get_level(name + end) for end in ("_extra_memory", "_memory_extra"))
+            self.assertEqual((one.key, one.run_id), (other.key, other.run_id))
+            self.assertEqual(one.key, f"{name}_extra_memory")
+
+    def test_run_id_names_everything_a_run_makes(self):
+        self.assertEqual(get_level("basic").run_id, "ppo_basic")
+        level = get_level("deadly_corridor")
+        self.assertEqual(level.run_id, "ppo_deadly_corridor_shaped")
+        with mock.patch("sys.argv", ["train.py", level.key]), mock.patch.object(
+            train, "run_training"
+        ) as run:
+            train.main()
+        self.assertEqual(run.call_args.kwargs["run_id"], level.run_id)
+        self.assertEqual(run.call_args.kwargs["level_key"], level.key)
+        self.assertTrue(model_io.export_filename(level).startswith(level.run_id + "_2"))
+
+    def test_screen_only(self):
+        self.assertTrue(get_level("basic").screen_only)
+        for key in ("basic_audio", "basic_extra", "basic_memory"):
+            self.assertFalse(get_level(key).screen_only, key)
 
     def test_game_workers_can_receive_a_level(self):
         for level in (get_level("basic"), get_level("doom_MAP07")):

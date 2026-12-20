@@ -2,8 +2,8 @@
 
 Runs watch.py for each level as a subprocess with `--episodes N`, so each level gets its own fresh
 ViZDoom window and the playlist moves on when that process exits. Levels with
-no saved model under models/latest/ are skipped. Ends with a summary table
-built from each level's `[watch done]` line.
+no saved model under models/latest/ are skipped. Ends with a summary table,
+from the scores each watch.py writes to a file (--summary-json).
 
 The levels come from levels.py (the
 same list the UI's "Watch All..." button uses), so there's one source of truth.
@@ -17,19 +17,25 @@ alongside a training run.
 """
 
 import argparse
-import re
+import json
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 from levels import ALL_LEVELS, LEVELS, PROJECT_ROOT, Level, level_argument
 
-DONE_RE = re.compile(r"\[watch done\] .*avg reward (-?[\d.]+) avg credited kills (-?[\d.]+)")
-
 
 def watch_level(level: Level, episodes: int) -> tuple[str, str]:
+    with tempfile.TemporaryDirectory() as folder:
+        return _watch_level(level, episodes, Path(folder) / "summary.json")
+
+
+def _watch_level(level: Level, episodes: int, summary_path: Path) -> tuple[str, str]:
     """Plays one level, echoing its output live. Returns (avg reward, avg
     credited kills) as display strings, or an error marker."""
     command = [sys.executable, *level.watch_command, "--episodes", str(episodes)]
+    command += ["--summary-json", str(summary_path)]
     proc = subprocess.Popen(
         command,
         cwd=PROJECT_ROOT,
@@ -38,14 +44,10 @@ def watch_level(level: Level, episodes: int) -> tuple[str, str]:
         text=True,
         bufsize=1,
     )
-    result = ("error", "-")
     try:
         assert proc.stdout is not None
         for line in proc.stdout:
             print(f"  {line}", end="", flush=True)
-            match = DONE_RE.search(line)
-            if match:
-                result = match.groups()
         proc.wait()
     except KeyboardInterrupt:
         # taskkill /T: the watch process can own child processes (ViZDoom).
@@ -53,7 +55,10 @@ def watch_level(level: Level, episodes: int) -> tuple[str, str]:
         raise
     if proc.returncode != 0:
         print(f"  [{level.name}] exited with code {proc.returncode} - moving on", flush=True)
-    return result
+    if not summary_path.exists():
+        return "error", "-"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    return f"{summary['mean_reward']:.1f}", f"{summary['mean_credited_kills']:.1f}"
 
 
 def main() -> None:

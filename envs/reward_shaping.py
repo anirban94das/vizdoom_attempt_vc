@@ -1,46 +1,36 @@
-"""Reward shaping and per-episode stats for ViZDoom scenarios.
+"""What an episode pays the agent, and the stats reported about it.
 
-Every wrapper here only reads game variables and changes the reward or info,
-never the observation, so they work with any observation pipeline. Each bonus
-is off unless a level's rewards (levels.py) or a train.py
---flag turns it on. apply_stats_and_reward_shaping puts them together.
+RewardsAndStats compares the game before and after each step (two Snapshots)
+and works out once what happened: kills, hits, new ground, new weapons. Both
+the bonuses and the stats use that. The settings are in reward_settings.py.
 """
 
+from dataclasses import asdict, dataclass, fields
+
 import gymnasium as gym
-import vizdoom as vzd
 
-# The reward settings and their "off" values. Two aren't bonuses, so off isn't 0:
-# exploration_cell_size is a grid size in map units, and game_reward_scale
-# multiplies the game's own reward.
-SHAPING_KNOBS: dict[str, float] = {
-    "kill_reward_bonus": 0.0,
-    "exploration_bonus_per_cell": 0.0,
-    "exploration_cell_size": 32.0,
-    "weapon_pickup_bonus": 0.0,
-    "hit_reward_bonus": 0.0,
-    "damage_dealt_bonus": 0.0,
-    "damage_taken_penalty": 0.0,
-    "health_change_bonus": 0.0,
-    "armor_change_bonus": 0.0,
-    "health_pickup_bonus": 0.0,
-    "game_reward_scale": 1.0,
-}
+from constants import FRAME_SKIP
+from envs.snapshot import Snapshot
+from reward_settings import REWARDS_OFF
 
-KILL_CREDIT_WINDOW = 8  # agent steps (= 32 tics ~ 0.9 s at frame_skip 4)
-
-WEAPON_VARS = [getattr(vzd.GameVariable, f"WEAPON{i}") for i in range(10)]
+KILL_CREDIT_WINDOW = 32 // FRAME_SKIP  # agent steps; 32 tics are ~0.9 s
 
 
-def current_cell(game, cell_size: float) -> tuple[int, int]:
-    """The exploration grid cell the player is standing in."""
-    x = game.get_game_variable(vzd.GameVariable.POSITION_X)
-    y = game.get_game_variable(vzd.GameVariable.POSITION_Y)
-    return (int(x // cell_size), int(y // cell_size))
+@dataclass
+class EpisodeStats:
+    """One finished episode, reported in info["episode_stats"] (as a dict).
+    Anything added here also reaches the training recap and the evals."""
+
+    kills: float  # Doom's own count: includes monsters killed by each other
+    credited_kills: int  # only those the agent caused, see KillCreditTracker
+    hits: float
+    damage_dealt: float
+    damage_taken: float
+    cells_explored: int
+    weapons_picked_up: int
 
 
-def owned_weapons(game) -> set[int]:
-    """Weapon slots (0-9) the player currently has."""
-    return {i for i, var in enumerate(WEAPON_VARS) if game.get_game_variable(var) > 0}
+STAT_NAMES = [field.name for field in fields(EpisodeStats)]
 
 
 class KillCreditTracker:
@@ -57,252 +47,87 @@ class KillCreditTracker:
     registered on impact, so slow projectiles (predict_position's rocket)
     still credit on the tic they land. Known false positive: the agent
     damaging one monster while another dies to infighting inside the window -
-    rare, and still requires the agent to be shooting something."""
+    rare, and still requires the agent to be shooting something. Doom doesn't
+    say who killed a monster, so this can't be exact."""
 
     def __init__(self, window: int = KILL_CREDIT_WINDOW):
         self.window = window
-        self.credited = 0
-        self._last_kills = 0.0
-        self._last_damage = 0.0
         self._steps_since_damage = window + 1
 
-    def reset(self, game) -> None:
-        self.credited = 0
-        self._last_kills = game.get_game_variable(vzd.GameVariable.KILLCOUNT)
-        self._last_damage = game.get_game_variable(vzd.GameVariable.DAMAGECOUNT)
-        self._steps_since_damage = self.window + 1
-
-    def update(self, game) -> int:
+    def update(self, before: Snapshot, now: Snapshot) -> int:
         """Call once per agent step; returns the number of newly credited kills."""
-        kills = game.get_game_variable(vzd.GameVariable.KILLCOUNT)
-        damage = game.get_game_variable(vzd.GameVariable.DAMAGECOUNT)
-        if damage > self._last_damage:
+        if now.damage_dealt > before.damage_dealt:
             self._steps_since_damage = 0
         else:
             self._steps_since_damage += 1
-        new_kills = max(0, int(kills - self._last_kills))
-        self._last_kills, self._last_damage = kills, damage
-        credited = new_kills if self._steps_since_damage <= self.window else 0
-        self.credited += credited
-        return credited
+        new_kills = max(0, int(now.kills - before.kills))
+        return new_kills if self._steps_since_damage <= self.window else 0
 
 
-class EpisodeStatsWrapper(gym.Wrapper):
-    """Tracks kills/hits/explored-cells/weapons-picked-up per episode purely
-    for reporting (via info["episode_stats"] on the terminal step), separate
-    from the opt-in reward-shaping wrappers below. Always applied regardless
-    of whether those bonuses are turned on, so a scenario like basic.wad
-    (all bonuses off by default) still gets a behavior recap, not just a
-    reward number."""
+class RewardsAndStats(gym.Wrapper):
+    """Adds the bonuses to the game's reward, and reports EpisodeStats when the
+    episode ends. Goes right on top of ReadGame. With every bonus off the reward
+    is the game's own, but the stats are still reported.
 
-    def __init__(self, env: gym.Env, exploration_cell_size: float = 32.0):
+    settings takes any of reward_settings.REWARD_SETTINGS; the rest stay off."""
+
+    def __init__(self, env: gym.Env, **settings: float):
         super().__init__(env)
-        self.exploration_cell_size = exploration_cell_size
-        self._visited: set[tuple[int, int]] = set()
-        self._owned_at_reset: set[int] = set()
-        self._damage_dealt_at_reset = 0.0
-        self._damage_taken_at_reset = 0.0
+        unknown = set(settings) - set(REWARDS_OFF)
+        if unknown:
+            raise TypeError(f"Unknown reward settings: {sorted(unknown)}")
+        self.settings = {**REWARDS_OFF, **settings}
+
+    def _cell(self, now: Snapshot) -> tuple[int, int]:
+        """The square of the exploration grid the player is standing in."""
+        size = self.settings["exploration_cell_size"]
+        return int(now.x // size), int(now.y // size)
+
+    def reset(self, **kwargs):
+        start, info = self.env.reset(**kwargs)
+        self._start = self._last = start
+        self._visited = {self._cell(start)}
         self._kill_credit = KillCreditTracker()
-
-    def reset(self, **kwargs):
-        obs, info = self.env.reset(**kwargs)
-        game = self.unwrapped.game
-        self._visited = {current_cell(game, self.exploration_cell_size)}
-        self._owned_at_reset = owned_weapons(game)
-        self._damage_dealt_at_reset = game.get_game_variable(vzd.GameVariable.DAMAGECOUNT)
-        self._damage_taken_at_reset = game.get_game_variable(vzd.GameVariable.DAMAGE_TAKEN)
-        self._kill_credit.reset(game)
-        return obs, info
+        self._credited_kills = 0
+        return start, info
 
     def step(self, action):
-        obs, reward, terminated, truncated, info = self.env.step(action)
-        game = self.unwrapped.game
-        self._visited.add(current_cell(game, self.exploration_cell_size))
-        self._kill_credit.update(game)
+        now, reward, terminated, truncated, info = self.env.step(action)
+        before, self._last = self._last, now
+        kills = self._kill_credit.update(before, now)
+        self._credited_kills += kills
+        cells_before = len(self._visited)
+        self._visited.add(self._cell(now))
+
+        # How often, or for how much, each setting pays this step.
+        amounts = {
+            "kill_reward_bonus": kills,
+            # Each square pays once per episode, so walking back and forth doesn't.
+            "exploration_bonus_per_cell": len(self._visited) - cells_before,
+            "weapon_pickup_bonus": len(now.weapons - before.weapons),
+            # Unlike health_change_bonus, ignores losses and the size of the gain,
+            # so an agent that does nothing earns nothing. Idea from the
+            # healthgathering branch of github.com/shakenes/vizdoomgym.
+            "health_pickup_bonus": int(now.health > before.health),
+            "hit_reward_bonus": now.hits - before.hits,
+            "damage_dealt_bonus": now.damage_dealt - before.damage_dealt,
+            # Set as a positive number, like ViZDoom's own death_penalty.
+            "damage_taken_penalty": before.damage_taken - now.damage_taken,
+            "health_change_bonus": now.health - before.health,
+            "armor_change_bonus": now.armor - before.armor,
+        }
+        reward *= self.settings["game_reward_scale"]  # first, so bonuses aren't scaled
+        for name, amount in amounts.items():
+            reward += amount * self.settings[name]
+
         if terminated or truncated:
-            info["episode_stats"] = {
-                # Raw level tally, infighting included - kept for continuity
-                # with older history lines. credited_kills is what
-                # KillRewardBonus actually pays for.
-                "kills": game.get_game_variable(vzd.GameVariable.KILLCOUNT),
-                "credited_kills": self._kill_credit.credited,
-                "hits": game.get_game_variable(vzd.GameVariable.HITCOUNT),
-                "damage_dealt": game.get_game_variable(vzd.GameVariable.DAMAGECOUNT) - self._damage_dealt_at_reset,
-                "damage_taken": game.get_game_variable(vzd.GameVariable.DAMAGE_TAKEN) - self._damage_taken_at_reset,
-                "cells_explored": len(self._visited),
-                "weapons_picked_up": len(owned_weapons(game) - self._owned_at_reset),
-            }
-        return obs, reward, terminated, truncated, info
-
-
-class KillRewardBonus(gym.Wrapper):
-    """Adds bonus_per_kill on top of the scenario's built-in reward for each
-    kill the agent caused (see KillCreditTracker - raw KILLCOUNT would also
-    pay out for monster infighting). Scenarios like deadly_corridor score
-    distance-to-goal and death_penalty but not kills directly, so this makes
-    killing enemies an explicit incentive rather than a side-effect of
-    survival."""
-
-    def __init__(self, env: gym.Env, bonus_per_kill: float):
-        super().__init__(env)
-        self.bonus_per_kill = bonus_per_kill
-        self._tracker = KillCreditTracker()
-
-    def reset(self, **kwargs):
-        obs, info = self.env.reset(**kwargs)
-        self._tracker.reset(self.unwrapped.game)
-        return obs, info
-
-    def step(self, action):
-        obs, reward, terminated, truncated, info = self.env.step(action)
-        reward += self._tracker.update(self.unwrapped.game) * self.bonus_per_kill
-        return obs, reward, terminated, truncated, info
-
-
-class ExplorationBonus(gym.Wrapper):
-    """Rewards visiting new (discretized) positions, once per episode per
-    cell. Grid-cell novelty (not raw per-step distance) specifically avoids
-    rewarding back-and-forth oscillation in place — only genuinely new ground
-    pays out."""
-
-    def __init__(self, env: gym.Env, bonus_per_cell: float, cell_size: float):
-        super().__init__(env)
-        self.bonus_per_cell = bonus_per_cell
-        self.cell_size = cell_size
-        self._visited: set[tuple[int, int]] = set()
-
-    def reset(self, **kwargs):
-        obs, info = self.env.reset(**kwargs)
-        self._visited = {current_cell(self.unwrapped.game, self.cell_size)}
-        return obs, info
-
-    def step(self, action):
-        obs, reward, terminated, truncated, info = self.env.step(action)
-        cell = current_cell(self.unwrapped.game, self.cell_size)
-        if cell not in self._visited:
-            self._visited.add(cell)
-            reward += self.bonus_per_cell
-        return obs, reward, terminated, truncated, info
-
-
-class WeaponPickupBonus(gym.Wrapper):
-    """Adds bonus_per_weapon reward the first time each episode a new weapon
-    slot (WEAPON0..WEAPON9) is acquired. In deadly_corridor, ShotgunGuy
-    enemies drop a pickupable shotgun on death (vanilla Doom behavior) — this
-    rewards walking over and picking it up, distinct from the kill itself."""
-
-    def __init__(self, env: gym.Env, bonus_per_weapon: float):
-        super().__init__(env)
-        self.bonus_per_weapon = bonus_per_weapon
-        self._owned: set[int] = set()
-
-    def reset(self, **kwargs):
-        obs, info = self.env.reset(**kwargs)
-        self._owned = owned_weapons(self.unwrapped.game)
-        return obs, info
-
-    def step(self, action):
-        obs, reward, terminated, truncated, info = self.env.step(action)
-        owned = owned_weapons(self.unwrapped.game)
-        reward += len(owned - self._owned) * self.bonus_per_weapon
-        self._owned = owned
-        return obs, reward, terminated, truncated, info
-
-
-class GameVariableBonus(gym.Wrapper):
-    """Adds reward_per_point for each point a game variable changes by, every
-    step. Going down counts too: with HEALTH and a positive reward, a medkit
-    pays and losing health costs. Use a negative reward_per_point for a
-    penalty."""
-
-    def __init__(self, env: gym.Env, variable: vzd.GameVariable, reward_per_point: float):
-        super().__init__(env)
-        self.variable = variable
-        self.reward_per_point = reward_per_point
-        self._last = 0.0
-
-    def reset(self, **kwargs):
-        obs, info = self.env.reset(**kwargs)
-        self._last = self.unwrapped.game.get_game_variable(self.variable)
-        return obs, info
-
-    def step(self, action):
-        obs, reward, terminated, truncated, info = self.env.step(action)
-        value = self.unwrapped.game.get_game_variable(self.variable)
-        reward += (value - self._last) * self.reward_per_point
-        self._last = value
-        return obs, reward, terminated, truncated, info
-
-
-# Settings that simply pay for a change in one game variable:
-# (setting, variable, sign).
-GAME_VARIABLE_KNOBS = [
-    # Every hit landed on an enemy, not just kills, so denser than the kill bonus.
-    ("hit_reward_bonus", vzd.GameVariable.HITCOUNT, 1),
-    # Unlike hits, tells a solid hit from a grazing one.
-    ("damage_dealt_bonus", vzd.GameVariable.DAMAGECOUNT, 1),
-    # Set as a positive number, like ViZDoom's own death_penalty, and subtracted.
-    ("damage_taken_penalty", vzd.GameVariable.DAMAGE_TAKEN, -1),
-    ("health_change_bonus", vzd.GameVariable.HEALTH, 1),
-    # Armor absorbs part of the damage before health drops.
-    ("armor_change_bonus", vzd.GameVariable.ARMOR, 1),
-]
-
-
-class HealthPickupBonus(gym.Wrapper):
-    """Pays a fixed bonus each time health goes up, such as for a medkit.
-
-    Unlike health_change_bonus it ignores losses and the size of the gain, so
-    rewards stay small and an agent that does nothing earns nothing. Idea from
-    the healthgathering branch of github.com/shakenes/vizdoomgym."""
-
-    def __init__(self, env: gym.Env, bonus: float):
-        super().__init__(env)
-        self.bonus = bonus
-        self._last_health = 0.0
-
-    def _health(self) -> float:
-        return self.unwrapped.game.get_game_variable(vzd.GameVariable.HEALTH)
-
-    def reset(self, **kwargs):
-        obs, info = self.env.reset(**kwargs)
-        self._last_health = self._health()
-        return obs, info
-
-    def step(self, action):
-        obs, reward, terminated, truncated, info = self.env.step(action)
-        health = self._health()
-        if health > self._last_health:
-            reward += self.bonus
-        self._last_health = health
-        return obs, reward, terminated, truncated, info
-
-
-def apply_stats_and_reward_shaping(env: gym.Env, **shaping: float) -> gym.Env:
-    """Applies the always-on EpisodeStatsWrapper plus whichever bonuses are
-    non-zero. shaping takes any of SHAPING_KNOBS; the rest stay off. Must go
-    on before observation wrappers change the dict shape."""
-    unknown = set(shaping) - set(SHAPING_KNOBS)
-    if unknown:
-        raise TypeError(f"Unknown reward settings: {sorted(unknown)}")
-    knobs = {**SHAPING_KNOBS, **shaping}
-    cell_size = knobs["exploration_cell_size"]
-
-    # Always on, so every scenario gets a behavior recap - kills/hits/
-    # exploration/weapons - even when none of the bonuses are enabled for it.
-    env = EpisodeStatsWrapper(env, exploration_cell_size=cell_size)
-    scale = knobs["game_reward_scale"]
-    if scale != 1.0:  # before the bonuses, so they aren't scaled
-        env = gym.wrappers.TransformReward(env, lambda reward: reward * scale)
-    if knobs["kill_reward_bonus"]:
-        env = KillRewardBonus(env, knobs["kill_reward_bonus"])
-    if knobs["exploration_bonus_per_cell"]:
-        env = ExplorationBonus(env, knobs["exploration_bonus_per_cell"], cell_size)
-    if knobs["weapon_pickup_bonus"]:
-        env = WeaponPickupBonus(env, knobs["weapon_pickup_bonus"])
-    if knobs["health_pickup_bonus"]:
-        env = HealthPickupBonus(env, knobs["health_pickup_bonus"])
-    for name, variable, sign in GAME_VARIABLE_KNOBS:
-        if knobs[name]:
-            env = GameVariableBonus(env, variable, sign * knobs[name])
-    return env
+            info["episode_stats"] = asdict(EpisodeStats(
+                kills=now.kills,
+                credited_kills=self._credited_kills,
+                hits=now.hits,
+                damage_dealt=now.damage_dealt - self._start.damage_dealt,
+                damage_taken=now.damage_taken - self._start.damage_taken,
+                cells_explored=len(self._visited),
+                weapons_picked_up=len(now.weapons - self._start.weapons),
+            ))
+        return now, reward, terminated, truncated, info

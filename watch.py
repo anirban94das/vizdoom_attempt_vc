@@ -4,10 +4,12 @@
     python watch.py deadly_corridor --episodes 3 --skill 1
     python watch.py health_gathering --no-hd
     python watch.py my_way_home --model models/human/ppo_my_way_home.zip
+    python watch.py defend_the_line --episodes 3 --record
 
 Loads the newest saved model before every episode, so it can run next to
 train.py in a second terminal. The picture is large and smooth, which takes a
 second game; --no-hd shows the agent's own small one instead. To watch every level in turn, use watch_all.py.
+--record saves what the agent sees and does every second, see trajectory_log.py.
 """
 
 import argparse
@@ -30,7 +32,24 @@ def main() -> None:
         "--hd", action=argparse.BooleanOptionalAction, default=True,
         help="large, smooth picture from a second game (default: on, except for basic_audio)",
     )
+    parser.add_argument(
+        "--summary-json", metavar="FILE",
+        help="with --episodes, also write the average scores to this file",
+    )
+    parser.add_argument(
+        "--record", nargs="?", const="", metavar="DIR",
+        help="save a line and a picture every --record-every steps to DIR "
+        "(default: logs/trajectories/<level>/<date_time>/), see trajectory_log.py",
+    )
+    parser.add_argument(
+        "--record-every", type=int, default=9, metavar="N",
+        help="agent steps between records (default 9, about a second)",
+    )
     args = parser.parse_args()
+    if args.summary_json and args.episodes is None:
+        parser.error("--summary-json needs --episodes")
+    if args.record_every < 1:
+        parser.error("--record-every must be at least 1")
     if args.skill is not None and args.level.skill is None:
         parser.error(f"{args.level.key} has no --skill setting")
     make_env = args.level.make_env
@@ -38,12 +57,19 @@ def main() -> None:
         from envs.hd_view import make_hd_env
 
         make_env = partial(make_hd_env, args.level)
+    if args.record is not None:
+        from trajectory_log import default_record_dir, recording_env
+
+        out_dir = args.record or default_record_dir(args.level.key)
+        print(f"Recording to {out_dir}", flush=True)
+        make_env = partial(recording_env, make_env, out_dir, args.record_every)
     run_watch(
         make_env,
         args.model or args.level.model_path,
         env_kwargs=args.level.skill_kwargs(args.skill),
         n_stack=args.level.n_stack,
         max_episodes=args.episodes,
+        summary_path=args.summary_json,
     )
 
 

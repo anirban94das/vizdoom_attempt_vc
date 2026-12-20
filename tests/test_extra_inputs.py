@@ -11,7 +11,9 @@ import vizdoom as vzd
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
 
-from envs.extra_inputs import DANGER, USEFUL, ExtraInputs
+from envs.agent_view import AgentView
+from envs.extra_inputs import DANGER, USEFUL
+from envs.snapshot import ReadGame
 from levels import get_level
 
 V = vzd.GameVariable
@@ -20,42 +22,46 @@ LABELS = [("Zombieman", "Monster"), ("Medikit", "Health"), ("Poison", "Health"),
           ("DeadZombieman", "Gore"), ("DoomImpBall", "Explosive")]
 
 
+def extra_inputs_env():
+    return AgentView(ReadGame(FakeGame()), extra_inputs=True)
+
+
 class FakeGame(gym.Env):
     """A 160x120 screen split into one vertical stripe per label."""
 
-    observation_space = gym.spaces.Box(0, 255, (84, 84, 1), np.uint8)
     action_space = gym.spaces.Discrete(2)
 
     def __init__(self):
-        self.game = SimpleNamespace(get_game_variable=VALUES.get)
+        self.game = SimpleNamespace(get_game_variable=lambda v: VALUES.get(v, 0))
 
     def observe(self):
         self.state = SimpleNamespace(
+            screen_buffer=np.full((120, 160, 3), 7, np.uint8),
             labels=[
                 SimpleNamespace(value=i + 1, object_name=name, object_category=category)
                 for i, (name, category) in enumerate(LABELS)
             ],
             labels_buffer=np.tile(np.arange(160, dtype=np.uint8) // 32 + 1, (120, 1)),
         )
-        return np.full((84, 84, 1), 7, np.uint8)
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
         self.t = 0
-        return self.observe(), {}
+        self.observe()
+        return None, {}
 
     def step(self, action):
         self.t += 1
         done = self.t == 5
-        screen = self.observe()
+        self.observe()
         if done:
             self.state = None  # as ViZDoom does
-        return screen, 1.0, done, False, {}
+        return None, 1.0, done, False, {}
 
 
 class ExtraInputsTest(unittest.TestCase):
     def test_marks_and_status(self):
-        env = ExtraInputs(FakeGame())
+        env = extra_inputs_env()
         obs, _ = env.reset()
         self.assertTrue(env.observation_space.contains(obs))
         self.assertTrue((obs["screen"][..., 0] == 7).all())
@@ -65,7 +71,7 @@ class ExtraInputsTest(unittest.TestCase):
         self.assertEqual(obs["status"].tolist(), [0.5, 2.0, 0.0] + [0, 0, 0, 1] + [0] * 6)
 
     def test_last_frame_of_an_episode(self):
-        env = ExtraInputs(FakeGame())
+        env = extra_inputs_env()
         env.reset()
         for _ in range(5):
             obs, *_ = env.step(0)
@@ -73,7 +79,7 @@ class ExtraInputsTest(unittest.TestCase):
 
     def test_ppo_trains_saves_and_loads(self):
         level = get_level("health_gathering_extra")
-        env = VecFrameStack(DummyVecEnv([lambda: ExtraInputs(FakeGame())]), level.n_stack)
+        env = VecFrameStack(DummyVecEnv([extra_inputs_env]), level.n_stack)
         model = PPO(level.policy, env, n_steps=16, batch_size=16, n_epochs=1, device="cpu")
         model.learn(32)
         with tempfile.TemporaryDirectory() as tmp:
