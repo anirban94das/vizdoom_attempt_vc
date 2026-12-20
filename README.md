@@ -216,7 +216,7 @@ The techniques are implemented in `visualize_cnn_diagnostics.py`. `visualize_cnn
 
 ## Research papers implemented here
 
-New to these ideas? [`docs/reading_guide.html`](docs/reading_guide.html) explains each technique in plain words and says what to read first. GitHub shows it as code, so download it or open it from your copy of the project.
+New to these ideas? [`docs/reading_guide.html`](docs/reading_guide.html) explains each technique in plain words and says what to read first. It also follows one picture through every layer of the network and shows each level next to what its agent was thinking. GitHub shows it as code, so open it from your copy of the project (it needs the pictures in `docs/`).
 
 **Written in this repo:**
 
@@ -524,8 +524,9 @@ visualize_cnn_vision.py           "What the CNN sees" images (occlusion,
                                    saliency, deconvnet) for a trained model
 visualize_cnn_diagnostics.py      The Zeiler & Fergus techniques used by the
                                    above (also runs standalone)
-docs/reading_guide.html           The techniques in plain words, with what to read
-                                   about each (open it in a browser)
+docs/reading_guide.html           How the network is built and learns, every level in
+                                   pictures, and what to read (open it in a browser)
+docs/guide/                       Its pictures, made by make_guide_pictures.py
 all_levels.py                     One agent for all 11 screen levels: train,
                                    score, watch
 trajectory_log.py                 What watch.py --record saves

@@ -206,6 +206,9 @@ python visualize_cnn_vision.py --scenario basic --warmup-steps 4
 # one colourful picture with every button (actions.png)
 python visualize_cnn_vision.py --scenario deadly_corridor --technique actions --warmup-steps 56 --seed 1
 
+# Take the pictures in docs/reading_guide.html again (all levels, or the ones you name)
+python make_guide_pictures.py
+
 # Compare reward-shaping settings with short training runs from scratch
 # (never touches models/latest/)
 python ablation.py --scenario deadly_corridor --timesteps 20000

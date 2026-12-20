@@ -1,0 +1,157 @@
+{
+ "basic": {
+  "step": 3,
+  "seed": 3,
+  "probs": {
+   "NOOP": 0.005,
+   "ATTACK": 0.004,
+   "MOVE_RIGHT": 0.99,
+   "MOVE_LEFT": 0.001
+  }
+ },
+ "basic_audio": {
+  "step": 3,
+  "seed": 3,
+  "probs": {
+   "NOOP": 0.006,
+   "ATTACK": 0.001,
+   "MOVE_RIGHT": 0.993,
+   "MOVE_LEFT": 0.0
+  },
+  "loudness": [
+   0.2199,
+   0.2324
+  ]
+ },
+ "deadly_corridor": {
+  "step": 4,
+  "seed": 0,
+  "probs": {
+   "NOOP": 0.0,
+   "TURN_RIGHT": 0.0,
+   "TURN_LEFT": 0.004,
+   "MOVE_BACKWARD": 0.0,
+   "MOVE_FORWARD": 0.004,
+   "ATTACK": 0.99,
+   "MOVE_RIGHT": 0.0,
+   "MOVE_LEFT": 0.002
+  }
+ },
+ "defend_the_center": {
+  "step": 30,
+  "seed": 0,
+  "probs": {
+   "NOOP": 0.007,
+   "ATTACK": 0.987,
+   "TURN_RIGHT": 0.001,
+   "TURN_LEFT": 0.005
+  }
+ },
+ "defend_the_line": {
+  "step": 90,
+  "seed": 0,
+  "probs": {
+   "NOOP": 0.032,
+   "ATTACK": 0.88,
+   "TURN_RIGHT": 0.009,
+   "TURN_LEFT": 0.079
+  }
+ },
+ "doom_E1M1": {
+  "step": 2,
+  "seed": 0,
+  "probs": {
+   "NOOP": 0.069,
+   "SELECT_PREV_WEAPON": 0.024,
+   "SELECT_NEXT_WEAPON": 0.021,
+   "SELECT_WEAPON7": 0.075,
+   "SELECT_WEAPON6": 0.041,
+   "SELECT_WEAPON5": 0.041,
+   "SELECT_WEAPON4": 0.02,
+   "SELECT_WEAPON3": 0.023,
+   "SELECT_WEAPON2": 0.025,
+   "SELECT_WEAPON1": 0.028,
+   "TURN_LEFT": 0.033,
+   "TURN_RIGHT": 0.016,
+   "MOVE_FORWARD": 0.099,
+   "MOVE_BACKWARD": 0.118,
+   "MOVE_LEFT": 0.069,
+   "MOVE_RIGHT": 0.107,
+   "USE": 0.045,
+   "STRAFE": 0.053,
+   "SPEED": 0.046,
+   "ATTACK": 0.046
+  }
+ },
+ "health_gathering": {
+  "step": 70,
+  "seed": 0,
+  "probs": {
+   "NOOP": 0.011,
+   "MOVE_FORWARD": 0.987,
+   "TURN_RIGHT": 0.002,
+   "TURN_LEFT": 0.0
+  }
+ },
+ "health_gathering_supreme": {
+  "step": 30,
+  "seed": 0,
+  "probs": {
+   "NOOP": 0.005,
+   "MOVE_FORWARD": 0.138,
+   "TURN_RIGHT": 0.0,
+   "TURN_LEFT": 0.857
+  }
+ },
+ "my_way_home": {
+  "step": 10,
+  "seed": 0,
+  "probs": {
+   "NOOP": 0.0,
+   "MOVE_RIGHT": 0.0,
+   "MOVE_LEFT": 0.0,
+   "MOVE_FORWARD": 0.981,
+   "TURN_RIGHT": 0.017,
+   "TURN_LEFT": 0.002
+  }
+ },
+ "predict_position": {
+  "step": 10,
+  "seed": 0,
+  "probs": {
+   "NOOP": 0.118,
+   "ATTACK": 0.737,
+   "TURN_RIGHT": 0.004,
+   "TURN_LEFT": 0.141
+  }
+ },
+ "rocket_basic": {
+  "step": 5,
+  "seed": 4,
+  "probs": {
+   "NOOP": 0.063,
+   "ATTACK": 0.837,
+   "MOVE_RIGHT": 0.027,
+   "MOVE_LEFT": 0.073
+  }
+ },
+ "simpler_basic": {
+  "step": 3,
+  "seed": 5,
+  "probs": {
+   "NOOP": 0.0,
+   "ATTACK": 0.0,
+   "MOVE_RIGHT": 0.0,
+   "MOVE_LEFT": 1.0
+  }
+ },
+ "take_cover": {
+  "step": 80,
+  "seed": 0,
+  "probs": {
+   "NOOP": 0.098,
+   "MOVE_RIGHT": 0.879,
+   "MOVE_LEFT": 0.023
+  }
+ }
+}
