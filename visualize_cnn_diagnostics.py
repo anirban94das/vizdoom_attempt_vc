@@ -50,9 +50,13 @@ the zero-argument path never needs them.
 import argparse
 from pathlib import Path
 
+import cv2
 import matplotlib
 
 matplotlib.use("Agg")
+import matplotlib.colors
+import matplotlib.patches
+import matplotlib.patheffects
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
@@ -550,6 +554,82 @@ def plot_occlusion(result: dict, frame01: torch.Tensor, out_path: Path, action_l
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
     print(f"[occlusion] saved: {out_path}")
+
+
+# One fixed colour per button, so a button looks the same in every picture.
+ACTION_COLORS = {
+    "ATTACK": "#ec4647",
+    "TURN_LEFT": "#257de0",
+    "TURN_RIGHT": "#f2a600",
+    "MOVE_FORWARD": "#008a17",
+    "MOVE_LEFT": "#9b5cf6",
+    "MOVE_RIGHT": "#ee7fac",
+    "MOVE_BACKWARD": "#00b894",
+    "USE": "#f47230",
+    "NOOP": "#b8b8b8",
+}
+
+
+def probs_when_hidden(result: dict, height: int, width: int) -> np.ndarray:
+    """(height, width, n_actions): the agent's probabilities when the patch is
+    centered on that spot, from occlusion_sensitivity's result. The outermost
+    patch positions are extended to the edge of the picture."""
+    probs = result["baseline_probs"] - result["prob_drop"]
+    def grid_position(n_pixels: int, n_positions: int) -> np.ndarray:
+        pixels = (np.arange(n_pixels) + 0.5) * FRAME_SIZE / n_pixels
+        return np.clip((pixels - result["patch_size"] / 2) / result["stride"], 0, n_positions - 1)
+    rows, cols = (grid_position(n, m) for n, m in zip((height, width), probs.shape))
+    r0, c0 = rows.astype(int), cols.astype(int)
+    r1, c1 = np.minimum(r0 + 1, probs.shape[0] - 1), np.minimum(c0 + 1, probs.shape[1] - 1)
+    fr, fc = (rows - r0)[:, None, None], (cols - c0)[None, :, None]
+    top = probs[r0][:, c0] * (1 - fc) + probs[r0][:, c1] * fc
+    bottom = probs[r1][:, c0] * (1 - fc) + probs[r1][:, c1] * fc
+    return top * (1 - fr) + bottom * fr
+
+
+def plot_action_map(result: dict, picture: np.ndarray, out_path: Path, action_labels: list[str], title: str) -> None:
+    """All actions in one picture: each spot gets the colour of the action the
+    agent picks when that spot is hidden, stronger the surer it is. picture is
+    the (H, W, 3) game screen of the same moment, at any size."""
+    height, width, _ = picture.shape
+    probs = probs_when_hidden(result, height, width)
+    winner, surest = probs.argmax(-1), probs.max(-1)
+    colors = np.array([matplotlib.colors.to_rgb(ACTION_COLORS.get(name, "#b8b8b8")) for name in action_labels])
+    # Local contrast brings the enemy out of these dark levels. Dark parts of the
+    # game turn into a deep shade of the colour, bright parts into a pale one.
+    gray = cv2.cvtColor(np.clip(255 * (picture / 255) ** 0.6, 0, 255).astype(np.uint8), cv2.COLOR_RGB2GRAY)
+    gray = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(4, 4)).apply(gray)[..., None] / 255
+    strength = (0.8 + 0.2 * np.clip((surest - 0.3) / 0.6, 0, 1))[..., None]
+    vivid = colors[winner]
+    tinted = np.where(gray < 0.45, vivid * (0.5 + 0.5 * gray / 0.45),
+                      vivid + (1 - vivid) * (gray - 0.45) / 0.55 * 0.85)
+    blended = np.clip((1 - strength) * gray + strength * tinted, 0, 1)
+
+    shown = [i for i in np.argsort(-np.bincount(winner.ravel(), minlength=len(action_labels)))
+             if (winner == i).any()]
+    fig, ax = plt.subplots(figsize=(10, 8.9), layout="constrained", facecolor="white")
+    ax.imshow(blended, interpolation="bilinear")
+    for i in shown:
+        ax.contour(winner == i, levels=[0.5], colors="white", linewidths=1.5)
+        # Its name, at the roomiest spot of its largest area.
+        _, areas, sizes, _ = cv2.connectedComponentsWithStats((winner == i).astype(np.uint8))
+        largest = np.pad(areas == 1 + sizes[1:, cv2.CC_STAT_AREA].argmax(), 1)
+        room = cv2.distanceTransform(largest.astype(np.uint8), cv2.DIST_L2, 5)[1:-1, 1:-1]
+        y, x = np.unravel_index(room.argmax(), room.shape)
+        ax.text(x, y, action_labels[i].replace("_", "\n"), color="white", fontsize=12, fontweight="bold",
+                ha="center", va="center", linespacing=0.95,
+                path_effects=[matplotlib.patheffects.withStroke(linewidth=3, foreground="#191919")])
+    ax.axis("off")
+    fig.suptitle(title, fontsize=15, color="#191919")
+    baseline = result["baseline_probs"]
+    handles = [matplotlib.patches.Patch(color=colors[i], label=f"{action_labels[i]}  ({(winner == i).mean():.0%} of spots)")
+               for i in shown]
+    fig.legend(handles=handles, loc="outside lower center", ncols=3, fontsize=12, frameon=False,
+               title=f"Colour = the button it presses when that spot is hidden. Nothing hidden: "
+                     f"{action_labels[int(baseline.argmax())]} ({baseline.max():.0%})", title_fontsize=12)
+    fig.savefig(out_path, dpi=130)
+    plt.close(fig)
+    print(f"[actions] saved: {out_path}")
 
 
 def plot_saliency(result: dict, frame01: torch.Tensor, out_path: Path, tag: str) -> None:

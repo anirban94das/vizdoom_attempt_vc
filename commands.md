@@ -203,6 +203,8 @@ python import_model.py models/best/ppo_basic.zip --scenario basic
 # add --out-dir some_folder to keep those)
 # (not for basic_audio, _extra or _memory)
 python visualize_cnn_vision.py --scenario basic --warmup-steps 4
+# one colourful picture with every button (actions.png)
+python visualize_cnn_vision.py --scenario deadly_corridor --technique actions --warmup-steps 56 --seed 1
 
 # Compare reward-shaping settings with short training runs from scratch
 # (never touches models/latest/)
