@@ -30,8 +30,10 @@ from stable_baselines3.common.running_mean_std import RunningMeanStd
 from stable_baselines3.common.save_util import load_from_zip_file
 from stable_baselines3.common.vec_env import VecEnv, VecEnvWrapper, VecFrameStack
 
+from constants import FRAMES_STACKED, GAMMA, SCORE_SEED
 from envs.shared_actions import shared_level_env_fn
 from levels import PROJECT_ROOT, get_level
+from reward_settings import UNSHAPED
 
 # Hardest first: with 12 games and 10 training levels, the first two get two games.
 LEVELS = (
@@ -51,10 +53,7 @@ DEFAULT_HOLD_OUT = "defend_the_line"
 MODEL_PATH = PROJECT_ROOT / "models/latest/ppo_all_levels.zip"
 RUN_NAME = "ppo_all_levels"
 POLICY = "MultiInputPolicy"
-N_STACK = 4
-SCORE_SEED = 5000  # results.py's, so scores line up with logs/scores.json
 SCORES_PATH = PROJECT_ROOT / "logs/all_levels_scores.jsonl"
-GAMMA = 0.99
 
 
 def game_levels(train_levels: list[str], n_games: int) -> list[str]:
@@ -156,7 +155,7 @@ def train(args) -> None:
 
     vec_env = launch_workers(lambda: GameWorkers([shared_level_env_fn(k) for k in games], args.seed))
     try:
-        vec_env = VecFrameStack(vec_env, n_stack=N_STACK)
+        vec_env = VecFrameStack(vec_env, n_stack=FRAMES_STACKED)
         norm = PerLevelRewardNorm(vec_env, games, stats=stats)
         model = make_model(start, start_path, norm, POLICY, args.timesteps,
                            args.ent_coef, args.target_kl, args.seed)
@@ -166,7 +165,7 @@ def train(args) -> None:
         model.hold_out = args.hold_out
         callbacks = [
             OverwriteCheckpointCallback(save_freq=max(10_000 // len(games), 1), save_path=model_path, verbose=1),
-            EpisodeRecapCallback(scenario=RUN_NAME, history_path=Path("logs/training_history.jsonl"),
+            EpisodeRecapCallback(run_id=RUN_NAME, history_path=Path("logs/training_history.jsonl"),
                                  seed=args.seed),
             PerLevelLog(games),
         ]
@@ -189,7 +188,6 @@ def specialist_scores() -> dict:
 
 def score(args) -> None:
     from agent_memory import load_agent
-    from train_common import ZERO_SHAPING_KWARGS
     from training_utils import evaluate_unshaped
 
     model = load_agent(args.model, device="cpu")
@@ -204,8 +202,8 @@ def score(args) -> None:
                "measured": time.strftime("%Y-%m-%d %H:%M")}
         for how, greedy in (("greedy", True), ("sampled", False)):
             result = evaluate_unshaped(
-                model, shared_level_env_fn(key), {**ZERO_SHAPING_KWARGS, **level.skill_kwargs(level.skill)},
-                n_stack=N_STACK, n_episodes=args.episodes, seed=SCORE_SEED, deterministic=greedy)
+                model, shared_level_env_fn(key), {**UNSHAPED, **level.skill_kwargs(level.skill)},
+                n_stack=FRAMES_STACKED, n_episodes=args.episodes, seed=SCORE_SEED, deterministic=greedy)
             row[how] = result
         with open(args.out, "a", encoding="utf-8") as f:
             f.write(json.dumps(row) + "\n")
@@ -223,7 +221,7 @@ def score(args) -> None:
 def watch(args) -> None:
     from train_common import run_watch
 
-    run_watch(shared_level_env_fn(args.level), args.model, n_stack=N_STACK, max_episodes=args.episodes)
+    run_watch(shared_level_env_fn(args.level), args.model, n_stack=FRAMES_STACKED, max_episodes=args.episodes)
 
 
 def level_list(text: str) -> list[str]:

@@ -13,6 +13,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 from reward_norm import attach_reward_stats, saved_reward_stats, wrap_reward_normalization
 from train import parse_args
+from train_common import PPO_HYPERPARAMS
 from training_utils import atomic_save
 
 REWARD = 500.0
@@ -99,6 +100,10 @@ class RewardNormTest(unittest.TestCase):
         self.train(normalize=False)
         env, _record = self.train(normalize=True, resume=True)
         self.assertNotIsInstance(env, VecNormalize)
+
+    def test_uses_the_same_discount_as_ppo(self):
+        env = wrap_reward_normalization(make_vec_env(), True)
+        self.assertEqual(env.gamma, PPO_HYPERPARAMS["gamma"])
 
     def test_on_by_default_and_the_flag_turns_it_off(self):
         for level in ("basic", "my_way_home", "doom_E1M1", "basic_extra"):

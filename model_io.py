@@ -27,11 +27,13 @@ from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
 from pathlib import Path
 
-from levels import PROJECT_ROOT, get_level
+from levels import PROJECT_ROOT, Level, get_level
 
 BACKUP_DIR = PROJECT_ROOT / "models" / "backups"
 EXPORTS_DIR = PROJECT_ROOT / "exports"
 METADATA_NAME = "export_metadata.json"
+# import_model.py's exit code for ScenarioMismatchError; the UI then offers --force.
+EXIT_MISMATCH = 3
 
 
 class ScenarioMismatchError(Exception):
@@ -80,24 +82,29 @@ def read_export_metadata(path: str | Path) -> dict | None:
     return None
 
 
+def export_filename(level: Level) -> str:
+    """The suggested name for an export made now, after the model file itself."""
+    return f"{level.run_id}_{datetime.now():%Y%m%d_%H%M%S}.zip"
+
+
 def export_model(scenario: str, dest: str | Path | None = None) -> Path:
     """Copies the scenario's current model to dest (default: exports/ with a
     timestamped name) and embeds export metadata. Returns the written path."""
+    level = get_level(scenario)
     src = resolve_model_path(scenario)
     if not src.exists():
         raise FileNotFoundError(f"{src} doesn't exist — train the {scenario!r} scenario first.")
 
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     if dest is None:
         EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
-        dest = EXPORTS_DIR / f"ppo_{scenario}_{stamp}.zip"
+        dest = EXPORTS_DIR / export_filename(level)
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
 
     shutil.copy2(src, dest)
     meta = {
-        "scenario": scenario,
-        "model_file": src.name,
+        "scenario": level.key,  # what an import compares
+        "run": level.run_id,  # as in logs/training_history.jsonl
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "package_versions": _package_versions(),
     }
@@ -127,6 +134,7 @@ def import_model(src: str | Path, scenario: str, force: bool = False) -> tuple[P
     except zipfile.BadZipFile:
         raise ValueError(f"{src} is not a zip archive (expected an SB3 model .zip).") from None
 
+    scenario = get_level(scenario).key  # however it was typed
     if meta is not None and meta.get("scenario") not in (None, scenario) and not force:
         raise ScenarioMismatchError(
             f"{src.name} was exported from scenario {meta['scenario']!r}, but the import "

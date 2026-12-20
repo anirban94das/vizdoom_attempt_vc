@@ -27,6 +27,7 @@ import cv2
 import gymnasium as gym
 import vizdoom as vzd
 
+from envs.actions import action_names
 from levels import PROJECT_ROOT
 
 V = vzd.GameVariable
@@ -51,12 +52,7 @@ class TrajectoryRecorder(gym.Wrapper):
         self.frames_dir = self.out_dir / "frames"
         self.frames_dir.mkdir(parents=True, exist_ok=True)
         self.every = every
-        game = self.unwrapped.game
-        names = [button.name for button in game.get_available_buttons()]
-        self._action_names = [
-            "+".join(name for name, pressed in zip(names, row) if pressed) or "NOTHING"
-            for row in self.unwrapped.button_map
-        ]
+        self._action_names = [name or "NOTHING" for name in action_names(env)]
         self._file = open(self.out_dir / "trajectory.jsonl", "a", encoding="utf-8")
         self.episode = 0
         self.step_in_episode = 0

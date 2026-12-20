@@ -10,18 +10,19 @@ from pathlib import Path
 
 import numpy as np
 
+from constants import STEP_SECONDS
 from levels import PROJECT_ROOT, Level
 
-# Standing still for this many steps (about a second) counts as a pause. An
-# agent that copied pauses could stop and never move again.
-PAUSE_STEPS = 9
+# Standing still for this many steps (a second) counts as a pause. An agent that
+# copied pauses could stop and never move again.
+PAUSE_STEPS = round(1 / STEP_SECONDS)
 
 
 @dataclass
 class Episode:
     frames: np.ndarray  # (steps, 84, 84, 1), the picture before each action
     actions: np.ndarray  # (steps,), action numbers as the agent uses them
-    buttons: list[str]  # the button each action number presses; "" for none
+    buttons: list[str]  # what each action number presses, from envs/actions.py
     score: float  # the game's own reward, without bonuses
 
 
@@ -32,16 +33,6 @@ def recordings_dir(level: Level) -> Path:
 def human_model_path(level: Level) -> Path:
     """Where copy_human.py saves the agent that copied the recordings."""
     return PROJECT_ROOT / "models" / "human" / Path(level.model_path).name
-
-
-def action_buttons(env) -> list[str]:
-    """The button name for every action number of a ViZDoom env."""
-    game_env = env.unwrapped
-    names = [button.name for button in game_env.game.get_available_buttons()]
-    return [
-        "+".join(name for name, pressed in zip(names, action) if pressed)
-        for action in game_env.button_map
-    ]
 
 
 def save_episode(path: Path, episode: Episode) -> None:
@@ -66,10 +57,10 @@ def load_episodes(folder: Path) -> list[Episode]:
 
 def stack_frames(frames: np.ndarray, n_stack: int) -> np.ndarray:
     """Each step's last n_stack pictures, oldest first and black before the
-    episode began, as VecFrameStack builds them: (steps, n_stack, 84, 84)."""
+    episode began, as VecFrameStack builds them: (steps, 84, 84, n_stack)."""
     padding = np.zeros((n_stack - 1, *frames.shape[1:]), frames.dtype)
     padded = np.concatenate([padding, frames])[..., 0]
-    return np.stack([padded[i : i + len(frames)] for i in range(n_stack)], axis=1)
+    return np.stack([padded[i : i + len(frames)] for i in range(n_stack)], axis=-1)
 
 
 def without_pauses(actions: np.ndarray, no_button: int) -> np.ndarray:

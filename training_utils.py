@@ -3,6 +3,7 @@
 import json
 import math
 import statistics
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
@@ -11,6 +12,8 @@ import torch as th
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import DummyVecEnv, VecFrameStack
 
+from constants import EVAL_SEED, FRAMES_STACKED
+from envs.reward_shaping import STAT_NAMES
 from model_io import replace_file
 
 
@@ -120,7 +123,7 @@ class OverwriteCheckpointCallback(BaseCallback):
 class EpisodeRecapCallback(BaseCallback):
     """Collects per-episode reward (from SB3's own Monitor wrapper, via
     info["episode"]) alongside kills/hits/explored-cells/weapons-picked-up
-    (from envs.reward_shaping.EpisodeStatsWrapper, via info["episode_stats"]) for
+    (from envs.reward_shaping.RewardsAndStats, via info["episode_stats"]) for
     every episode finished during this run. At the end of training, compares
     the first few episodes seen against the last few - a plain rolling
     ep_rew_mean only shows a window of the last 100 episodes overall and
@@ -129,22 +132,15 @@ class EpisodeRecapCallback(BaseCallback):
     past runs stay visible instead of being overwritten like the model file.
     """
 
-    STAT_KEYS = (
-        "reward",
-        "kills",
-        "credited_kills",
-        "hits",
-        "damage_dealt",
-        "damage_taken",
-        "cells_explored",
-        "weapons_picked_up",
-    )
+    STAT_KEYS = ("reward", *STAT_NAMES)
 
     def __init__(
-        self, scenario: str, history_path: Path, seed: int | None = None, verbose: int = 0
+        self, run_id: str, history_path: Path, level_key: str | None = None,
+        seed: int | None = None, verbose: int = 0,
     ) -> None:
         super().__init__(verbose)
-        self.scenario = scenario
+        self.run_id = run_id
+        self.level_key = level_key
         self.history_path = Path(history_path)
         self.seed = seed  # recorded on the history line (None = unseeded run)
         self._episodes: list[dict[str, float]] = []
@@ -154,18 +150,7 @@ class EpisodeRecapCallback(BaseCallback):
             stats = info.get("episode_stats")
             episode = info.get("episode")
             if stats is not None and episode is not None:
-                self._episodes.append(
-                    {
-                        "reward": episode["r"],
-                        "kills": stats["kills"],
-                        "credited_kills": stats["credited_kills"],
-                        "hits": stats["hits"],
-                        "damage_dealt": stats["damage_dealt"],
-                        "damage_taken": stats["damage_taken"],
-                        "cells_explored": stats["cells_explored"],
-                        "weapons_picked_up": stats["weapons_picked_up"],
-                    }
-                )
+                self._episodes.append({"reward": episode["r"], **stats})
                 # record_mean (not record) so this accumulates like SB3's own
                 # rollout/ep_rew_mean and resets after each logger dump,
                 # instead of only showing the last episode's value.
@@ -177,7 +162,7 @@ class EpisodeRecapCallback(BaseCallback):
     def _on_training_end(self) -> None:
         n = len(self._episodes)
         if n == 0:
-            print(f"\n[recap] {self.scenario}: no episodes finished this run - nothing to recap.")
+            print(f"\n[recap] {self.run_id}: no episodes finished this run - nothing to recap.")
             return
 
         window = min(20, max(1, n // 2))
@@ -189,7 +174,8 @@ class EpisodeRecapCallback(BaseCallback):
         summary = {
             "kind": "recap",
             "timestamp": datetime.now(timezone.utc).isoformat(),
-            "scenario": self.scenario,
+            "level": self.level_key,
+            "run": self.run_id,
             "seed": self.seed,
             "cumulative_timesteps": self.model.num_timesteps,
             "episodes_this_run": n,
@@ -199,7 +185,7 @@ class EpisodeRecapCallback(BaseCallback):
             summary[f"{key}_start"] = _mean(early, key)
             summary[f"{key}_end"] = _mean(late, key)
 
-        print(f"\n[recap] {self.scenario} - {n} episodes this run "
+        print(f"\n[recap] {self.run_id} - {n} episodes this run "
               f"({self.model.num_timesteps} cumulative timesteps):")
         print("  overall averages (this run):")
         for key in self.STAT_KEYS:
@@ -214,33 +200,49 @@ class EpisodeRecapCallback(BaseCallback):
         print(f"[recap] appended to {self.history_path}")
 
 
-# Every unshaped eval plays the same episodes (same monster spawns), whatever
-# seed the run itself trained with, so scores can be compared between
-# checkpoints and between runs.
-EVAL_SEED = 1000
-
 # Episodes played before a model can become the best one. The regular eval is
 # shorter, so a lucky score there isn't enough.
 BEST_MODEL_EPISODES = 20
+
+
+def play_episode(
+    model, vec_env, deterministic: bool = True, step_seconds: float = 0.0
+) -> tuple[float, dict]:
+    """Plays one episode in a vec env with a single game. Returns its reward and
+    its EpisodeStats. step_seconds: how long each step should last at least, for
+    watching; 0 plays as fast as possible."""
+    obs = vec_env.reset()
+    memory = None  # see agent_memory.py
+    total = 0.0
+    while True:
+        if step_seconds:
+            step_start = time.perf_counter()
+        action, memory = model.predict(obs, state=memory, deterministic=deterministic)
+        obs, reward, dones, infos = vec_env.step(action)
+        total += float(reward[0])
+        if step_seconds:
+            time.sleep(max(0.0, step_seconds - (time.perf_counter() - step_start)))
+        if dones[0]:
+            return total, infos[0].get("episode_stats", {})
 
 
 def evaluate_unshaped(
     model,
     make_env_fn: Callable,
     env_kwargs: dict,
-    n_stack: int = 4,
+    n_stack: int = FRAMES_STACKED,
     n_episodes: int = 5,
     seed: int = EVAL_SEED,
     deterministic: bool = True,
 ) -> dict[str, float]:
     """Plays n_episodes episodes on a fresh single env built via
     make_env_fn(**env_kwargs) and returns the mean reward plus mean
-    EpisodeStatsWrapper stats. Callers are expected to pass env_kwargs with
-    every reward-shaping bonus forced to 0.0 (see train_common.ZERO_SHAPING_KWARGS),
+    EpisodeStats. Callers are expected to pass env_kwargs with
+    every reward-shaping bonus forced to 0.0 (see reward_settings.UNSHAPED),
     so the returned reward is the scenario's built-in score rather than the
     shaped training signal - the number that stays comparable across runs
     with different shaping, unlike ep_rew_mean. Seeded, so the same model
-    always gets the same score.
+    always gets the same score, whatever seed the run itself trained with.
 
     deterministic=True always takes the agent's top choice. False picks at
     random by the agent's own probabilities, as in training; a much higher
@@ -258,31 +260,17 @@ def evaluate_unshaped(
     # Takes effect at the first reset; later episodes continue that stream.
     vec_env.seed(seed)
 
-    stat_keys = [k for k in EpisodeRecapCallback.STAT_KEYS if k != "reward"]
     rewards: list[float] = []
-    stat_totals: dict[str, list[float]] = {k: [] for k in stat_keys}
+    stat_totals: dict[str, list[float]] = {name: [] for name in STAT_NAMES}
     try:
         # Seeds the random choices too, then puts PyTorch's random state back
         # so that evaluating doesn't change the training run around it.
         with th.random.fork_rng():
             th.manual_seed(seed)
             for _ in range(n_episodes):
-                obs = vec_env.reset()
-                memory = None  # see agent_memory.py
-                done = False
-                ep_reward = 0.0
-                ep_stats: dict = {}
-                while not done:
-                    action, memory = model.predict(
-                        obs, state=memory, deterministic=deterministic
-                    )
-                    obs, reward, dones, infos = vec_env.step(action)
-                    ep_reward += float(reward[0])
-                    done = bool(dones[0])
-                    if done:
-                        ep_stats = infos[0].get("episode_stats", {})
+                ep_reward, ep_stats = play_episode(model, vec_env, deterministic)
                 rewards.append(ep_reward)
-                for key in stat_keys:
+                for key in STAT_NAMES:
                     stat_totals[key].append(float(ep_stats.get(key, 0.0)))
     finally:
         vec_env.close()
@@ -316,19 +304,21 @@ class UnshapedEvalCallback(BaseCallback):
 
     def __init__(
         self,
-        scenario: str,
+        run_id: str,
         make_env_fn: Callable,
         unshaped_env_kwargs: dict,
         history_path: Path,
         eval_freq: int,
         n_eval_episodes: int = 5,
-        n_stack: int = 4,
+        n_stack: int = FRAMES_STACKED,
         seed: int | None = None,
         best_model: BestModelKeeper | None = None,
+        level_key: str | None = None,
         verbose: int = 0,
     ) -> None:
         super().__init__(verbose)
-        self.scenario = scenario
+        self.run_id = run_id
+        self.level_key = level_key
         self.best_model = best_model
         self.seed = seed  # recorded on the history line (None = unseeded run)
         self.make_env_fn = make_env_fn
@@ -370,7 +360,7 @@ class UnshapedEvalCallback(BaseCallback):
         self.logger.dump(self.num_timesteps)
 
         print(
-            f"[eval] {self.scenario} @ {self.num_timesteps} timesteps: "
+            f"[eval] {self.run_id} @ {self.num_timesteps} timesteps: "
             f"unshaped mean_reward={result['mean_reward']:.2f} "
             f"(with random choices {sampled:.2f}) "
             f"over {self.n_eval_episodes} episodes"
@@ -390,7 +380,8 @@ class UnshapedEvalCallback(BaseCallback):
         summary = {
             "kind": "unshaped_eval",
             "timestamp": datetime.now(timezone.utc).isoformat(),
-            "scenario": self.scenario,
+            "level": self.level_key,
+            "run": self.run_id,
             "seed": self.seed,
             "cumulative_timesteps": int(self.num_timesteps),
             "n_eval_episodes": self.n_eval_episodes,

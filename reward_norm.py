@@ -15,8 +15,7 @@ from pathlib import Path
 from stable_baselines3.common.save_util import load_from_zip_file
 from stable_baselines3.common.vec_env import VecEnv, VecNormalize
 
-# SB3's PPO default, which every scenario uses.
-GAMMA = 0.99
+from constants import GAMMA
 
 
 def saved_reward_stats(model_path: str | Path):

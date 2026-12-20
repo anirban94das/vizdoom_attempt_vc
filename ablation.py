@@ -48,18 +48,18 @@ from pathlib import Path
 import train_common
 from agent_memory import load_agent
 from levels import KEYS_HELP, get_level
+from reward_settings import UNSHAPED
 from training_utils import evaluate_unshaped
 
 
 def _load_knob_sets(knobs_path: Path | None, shaping_defaults: dict) -> dict[str, dict[str, float]]:
-    zero = train_common.ZERO_SHAPING_KWARGS
     if knobs_path is None:
         return {
-            "no_shaping": dict(zero),
-            "scenario_defaults": {**zero, **shaping_defaults},
+            "no_shaping": dict(UNSHAPED),
+            "scenario_defaults": {**UNSHAPED, **shaping_defaults},
         }
     raw = json.loads(knobs_path.read_text())
-    return {name: {**zero, **overrides} for name, overrides in raw.items()}
+    return {name: {**UNSHAPED, **overrides} for name, overrides in raw.items()}
 
 
 def _print_table(results: dict[str, dict[str, float]]) -> None:
@@ -88,11 +88,12 @@ def run_ablation(
     skill: int | None,
 ) -> dict[str, dict[str, float]]:
     level = get_level(scenario)
+    scenario = level.key  # however it was typed
     if skill is not None and level.skill is None:
         raise ValueError(f"{scenario} has no --skill setting")
     static_env_kwargs = level.skill_kwargs(skill)  # every knob set's run gets these too
     knob_sets = _load_knob_sets(knobs_path, level.rewards)
-    unshaped_env_kwargs = {**static_env_kwargs, **train_common.ZERO_SHAPING_KWARGS}
+    unshaped_env_kwargs = {**static_env_kwargs, **UNSHAPED}
 
     ablation_root = Path("models/ablation") / scenario
     ablation_root.mkdir(parents=True, exist_ok=True)
@@ -116,7 +117,8 @@ def run_ablation(
         train_common.run_training(
             make_env_fn=level.make_env,
             env_kwargs={**static_env_kwargs, **shaping},
-            scenario=f"ablation_{scenario}_{name}",
+            run_id=f"ablation_{level.key}_{name}",
+            level_key=level.key,
             model_path=model_path,
             total_timesteps=timesteps,
             args=args_ns,

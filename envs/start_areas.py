@@ -10,6 +10,8 @@ from dataclasses import dataclass
 import gymnasium as gym
 import vizdoom as vzd
 
+from envs.actions import press
+
 # Turning left with SPEED held, from angle 0 (east): nothing for 6 tics, then
 # about 7 degrees a tic. 57 would be all the way round.
 ANY_ANGLE = (0, 56)
@@ -39,18 +41,18 @@ class RandomStart(gym.Wrapper):
     def __init__(self, env: gym.Env, areas: tuple[StartArea, ...]):
         super().__init__(env)
         self.areas = areas
-        buttons = [button.name for button in self.unwrapped.game.get_available_buttons()]
-        self._wait = [0.0] * len(buttons)
-        self._turn = [float(name in ("TURN_LEFT", "SPEED")) for name in buttons]
+        self._wait = press(env)
+        self._turn = press(env, "TURN_LEFT", "SPEED")
 
     def reset(self, **kwargs):
-        _, info = self.env.reset(**kwargs)
+        obs, info = self.env.reset(**kwargs)
         base = self.unwrapped
         while not self._move_to_start(info):
             self.env.reset()  # killed on the spot; the random stream goes on
-        # The observation from the env's own reset shows the map's real start.
+        # ReadGame and the game's window take the picture from here. obs still
+        # shows the map's real start, but ReadGame replaces it.
         base.state = base.game.get_state()
-        return base._VizdoomEnv__collect_observations(), info
+        return obs, info
 
     def _move_to_start(self, info: dict) -> bool:
         """False if the player died before the agent could act."""

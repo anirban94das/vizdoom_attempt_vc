@@ -13,7 +13,8 @@ Never run two at once: each starts 12 games, and this machine has 8 cores.
 import argparse
 
 from human_play import human_model_path
-from levels import KEYS_HELP, REWARD_KNOBS, level_argument
+from levels import KEYS_HELP, level_argument
+from reward_settings import REWARD_SETTINGS
 from train_common import run_training
 
 
@@ -22,8 +23,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Train an agent on one level.")
     parser.add_argument("level", type=level_argument, help=KEYS_HELP)
     rewards = parser.add_argument_group("reward shaping (defaults depend on the level)")
-    for key, flag, label in REWARD_KNOBS:
-        rewards.add_argument(flag, type=float, help=label)
+    for setting in REWARD_SETTINGS:
+        rewards.add_argument(setting.flag, type=float, help=setting.label)
     parser.add_argument(
         "--skill", "--doom-skill", type=int, choices=range(1, 6),
         help="Doom difficulty; only for deadly_corridor and full levels (default 3).",
@@ -76,12 +77,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     level = args.level
-    rewards = {key: getattr(args, key) for key, _flag, _label in REWARD_KNOBS}
+    rewards = {setting.name: getattr(args, setting.name) for setting in REWARD_SETTINGS}
     run_training(
         make_env_fn=level.make_env,
         # skill also reaches the unshaped eval, which reuses these settings.
         env_kwargs={**rewards, **level.skill_kwargs(args.skill)},
-        scenario=level.run_name or f"ppo_{level.key}",
+        run_id=level.run_id,
+        level_key=level.key,
         model_path=level.model_path,
         total_timesteps=level.timesteps,
         args=args,

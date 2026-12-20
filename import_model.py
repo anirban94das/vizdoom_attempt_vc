@@ -16,9 +16,7 @@ import argparse
 import sys
 
 from levels import KEYS_HELP
-from model_io import ScenarioMismatchError, import_model
-
-EXIT_MISMATCH = 3  # distinct code so train_ui.py can offer a force-retry
+from model_io import EXIT_MISMATCH, ScenarioMismatchError, import_model
 
 
 def main() -> int:
