@@ -349,7 +349,27 @@ python train.py defend_the_center_extra
 python watch.py defend_the_center_extra
 ```
 
-One agent can also learn all 11 screen levels at once, instead of one agent per level. It gets the extra inputs and the same 9 buttons everywhere, and isn't told which level it's on. `defend_the_line` is left out of training, to test it on a level it has never seen. The code is tested, but no full training run has been scored yet:
+One agent can also learn all 11 screen levels at once, instead of one agent per level. It gets the extra inputs and the same 9 buttons everywhere, and isn't told which level it's on. By default `defend_the_line` is left out of training, to test it on a level it has never seen.
+
+Trained on all 11 levels (3.3M steps, one run), it nearly matches the one-level agents on most of them. It's clearly weaker on two. Average scores over 100 episodes:
+
+| Level | One agent for all | Best one-level agent | Random |
+|---|---|---|---|
+| `deadly_corridor` | 2279 | 2280 | -41 |
+| `defend_the_center` | 20.7 | 23.0 | 0.0 |
+| `defend_the_line` | 29.0 | 30.6 | 7.6 |
+| `predict_position` | 0.63 | 0.79 | 0.04 |
+| `my_way_home` | 0.78 | 0.98 | -0.04 |
+| `health_gathering` | 2024 | 2082 | 406 |
+| `health_gathering_supreme` | 1113 | 1924 | 332 |
+| `take_cover` | 538 | 1174 | 325 |
+| `basic` | 88.1 | 87.8 | -59.8 |
+| `simpler_basic` | 88.2 | 88.2 | -59.8 |
+| `rocket_basic` | 69.4 | 69.5 | -135.4 |
+
+Some of the one-level scores come from different episodes, so ignore small gaps. It doesn't carry over to new levels yet: a second agent that never trained on `defend_the_line` scored 10.6 there, the same as only holding down fire.
+
+`train` continues from `models/latest/ppo_all_levels.zip` if that file exists. To start fresh, give it a new file with `--model`:
 
 ```powershell
 python all_levels.py train --seed 0
@@ -630,7 +650,7 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 2 | ~~**Shaping ablation harness**~~ — **done**, see `ablation.py` above | Replaces hand-tuning the knobs by trial and error |
 | 3 | ~~**Atari-style PPO hyperparameters**~~ — **done**, see `train_common.PPO_HYPERPARAMS` | SB3 defaults are tuned for low-dim MuJoCo tasks; with 12 envs they meant ~24.6k steps per update; now ~1.5k |
 | 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels — **built, mixed results**: `<level>_memory` (see Usage). Promising on `health_gathering_supreme` (1817, 1771, 1302 against 1582), no clear gain on `my_way_home` (see Status); details in `CLAUDE.md` → "Design note for item 4" | Four stacked frames can't remember which corridor was already visited |
-| 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs. **Planned for `doom_E1M1`**: learn it backwards, from beside the exit switch to the real start. **Stage 1 works** (`doom_E1M1_stage1`): three of three agents press the switch every time. With a stage in between that starts at the exit room's door (`doom_E1M1_door`), stage 2 (`doom_E1M1_stage2`) works too: from the room before the exit room, three agents finish 45, 31 and 48 of 52 tries, against 2, 17 and 2 without it. Stage 3 (`doom_E1M1_stage3`), which starts two rooms before the exit room, doesn't work yet: training on it made the agents forget stage 2. Stage 4 (`doom_E1M1_stage4`), one room further back, is built but not trained, because it continues from stage 3. The plan is in `CLAUDE.md` → "Design note for item 5" | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
+| 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs. **Planned for `doom_E1M1`**: learn it backwards, from beside the exit switch to the real start. **Stage 1 works** (`doom_E1M1_stage1`): three of three agents press the switch every time. With a stage in between that starts at the exit room's door (`doom_E1M1_door`), stage 2 (`doom_E1M1_stage2`) works too: from the room before the exit room, three agents finish 45, 31 and 48 of 52 tries, against 2, 17 and 2 without it. Stage 3 (`doom_E1M1_stage3`), which starts two rooms before the exit room, doesn't work yet: training on it made the agents forget stage 2. Stage 4 (`doom_E1M1_stage4`), one room further back, continues from stage 3 and failed too: 0 of 100 tries finished. The plan is in `CLAUDE.md` → "Design note for item 5" | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
 | 6 | **Game-variable HUD vector alongside pixels** — **built, clear gain on all five levels compared**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage and Status) | Stops the CNN having to learn to read on-screen numbers |
 | 7 | **Option B groundwork: log text state summaries + screenshots** — **recording built**: `watch.py --record` saves health, ammo, position, recent actions, what's on screen and a picture every second, to `logs/trajectories/`. Not built yet: trying a local language model on them | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Learn from a human first** — **built, solved `my_way_home`**: six minutes of a person's play, then 300k steps of training (see Status). It didn't work on `deadly_corridor` (14 rounds) or `predict_position` (10 hits), where the copies only ran forward or did nothing. `record_human.py` (you play), `copy_human.py` (a new agent learns to press your buttons), then `train.py <level> --from-human` | Skips the random-wandering phase; most useful where the goal is hard to find by chance, like `my_way_home` |
