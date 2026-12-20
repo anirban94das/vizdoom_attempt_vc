@@ -16,3 +16,6 @@ _vizdoom.ini
 output.log
 .venv/
 /cnn_diagnostics_out
+
+# watch.py --record (trajectory_log.py)
+logs/trajectories/
