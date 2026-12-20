@@ -92,6 +92,10 @@ We can find out which parts of the picture matter by covering one small patch at
 
 <img src="docs/cnn_vision/deadly_corridor/occlusion.png" width="720">
 
+The same idea in one colourful picture: each colour is the button the agent presses when that spot is covered. The enemy is the figure on the left.
+
+<img src="docs/cnn_vision/deadly_corridor/actions.png" width="720">
+
 The `health_gathering_supreme` agent does something similar: it walks towards the grey square. A darker square in the same place hardly affects it.
 
 <img src="docs/cnn_vision/health_gathering_supreme/occlusion.png" width="720">

@@ -110,7 +110,21 @@ It never gets its position on the map, the score, or the large picture you see w
 
 Images of which parts of the screen an agent's decision depends on. They use the techniques from Zeiler & Fergus (2014) and Simonyan et al. (2013), described in [`VISUALIZING_WHAT_THE_CNN_SEES.md`](VISUALIZING_WHAT_THE_CNN_SEES.md). For each one, the **agent itself played** the level up to that frame, so it's a situation the agent actually reaches.
 
-How to read them:
+**Every button in one picture** (`deadly_corridor`): a chaingun gunner stands on the left. Each spot is covered in turn with a grey patch, and its colour shows **which button the agent then presses**. The labels name the colours.
+
+<img src="docs/cnn_vision/deadly_corridor/actions.png" width="720">
+
+| Colour | Button | Nothing hidden | Highest with a spot hidden |
+|---|---|---|---|
+| Blue | TURN_LEFT (towards the gunner) | 0.47 | 1.00 |
+| Purple | MOVE_LEFT | 0.34 | 0.70 |
+| Green | MOVE_FORWARD | 0.15 | 0.76 |
+| Yellow | TURN_RIGHT | 0.02 | 1.00 |
+| Red | ATTACK | 0.01 | 1.00 |
+
+Across the middle, the colours run blue, red, yellow: patch on the left, turn left; in the center, fire; on the right, turn right. This agent takes the patch itself for an enemy (see `deadly_corridor` below), so those colours show how it aims, not what it was looking at. Covering the gunner doesn't make it lose him either: TURN_LEFT rises to 0.94.
+
+How to read the other pictures:
 - **Occlusion sensitivity:** a grey 12×12 patch is slid across the frame, and each panel shows how much one action's probability drops when that spot is hidden. **Red = hiding this spot lowers that action's probability**, i.e. the decision depends on it. **Blue = covering this spot makes that action more likely.** All buttons share one scale, from -1 to 1, so a pale spot is a small effect and a plain grey panel means nothing you hide changes that button. The last panel does the same for the reward the agent expects, on its own scale.
 - **Saliency:** the gradient of the chosen action's probability with respect to each pixel. Bright pixels are the ones where a small change would move the decision most.
 
@@ -181,6 +195,7 @@ python visualize_cnn_vision.py --scenario simpler_basic --warmup-steps 4
 python visualize_cnn_vision.py --scenario rocket_basic --warmup-steps 4
 python visualize_cnn_vision.py --scenario defend_the_line --warmup-steps 30
 python visualize_cnn_vision.py --scenario deadly_corridor --warmup-steps 20
+python visualize_cnn_vision.py --scenario deadly_corridor --technique actions --warmup-steps 56 --seed 1
 python visualize_cnn_vision.py --scenario defend_the_center --warmup-steps 40
 python visualize_cnn_vision.py --scenario health_gathering --warmup-steps 60
 python visualize_cnn_vision.py --scenario health_gathering_supreme --warmup-steps 60
@@ -191,6 +206,7 @@ python visualize_cnn_vision.py --scenario my_way_home --warmup-steps 10
 It writes to `docs/cnn_vision/<scenario>/` and prints which action the agent picks on that frame.
 - **`--scenario`** takes any scenario key (`basic`, `defend_the_line`, `health_gathering`, ..., or `doom_<MAP>`), the same keys as `export_model.py`.
 - **`--model`** uses another model file instead of the level's one in `models/latest/`.
+- **`--technique actions`** makes the one-picture map of every button (`actions.png`). It isn't made by default.
 - **`--warmup-steps`** sets how many steps the agent plays before the frame is captured.
 - **Reproducibility:** with the same `--seed` (default 0) and the same model, a re-run gives the same frame. A newer model checkpoint plays differently, so it captures a different frame. Checked on 2026-12-20: the images above were made from the models saved on the development machine. The collapsed one comes from `models/backups/kept_from_git/ppo_deadly_corridor_shaped.zip`, passed with `--model`, `--warmup-steps 34` and its own `--out-dir`.
 

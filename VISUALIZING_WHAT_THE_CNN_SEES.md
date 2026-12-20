@@ -120,11 +120,16 @@ It adds the DOOM-specific parts:
 ```powershell
 python visualize_cnn_vision.py --scenario defend_the_line --warmup-steps 30          # -> docs/cnn_vision/defend_the_line/
 python visualize_cnn_vision.py --scenario basic --technique occlusion saliency guided
+python visualize_cnn_vision.py --scenario deadly_corridor --technique actions --warmup-steps 56 --seed 1
 ```
 
 With the same seed and model, the captured frame is reproducible. Verified 2026-12-11: the occlusion and deconv images it produces are pixel-identical to an earlier run on the same frames. Checked again 2026-12-20 on the seven levels that had images: 20 of 21 files came out identical, and the other differed only by rounding (50 pixels, by 1 out of 255).
 
 ### First results
+
+**All buttons in one picture.** `--technique actions` colours each spot by the button the agent picks when that spot is hidden, over the sharp 640x480 game picture. It's the same occlusion test as below, summed up in one image; `README.md` → "What the CNN sees" explains this one:
+
+<img src="docs/cnn_vision/deadly_corridor/actions.png" alt="One map of all buttons for deadly_corridor: TURN_LEFT around the enemy on the left, ATTACK in the center, TURN_RIGHT on the right" width="720">
 
 The generated images are in `docs/cnn_vision/<level>/` and explained in `README.md` → "What the CNN sees". The pictures below are occlusion maps, one panel per button: **red** means hiding that spot makes the button less likely, **blue** means it makes it more likely. The last panel does the same for how much reward the agent expects. All buttons share one scale, from -1 to 1, so colours can be compared between buttons and between levels. Only the last panel has its own.
 
