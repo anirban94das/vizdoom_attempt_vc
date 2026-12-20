@@ -25,7 +25,7 @@ class StageSettingsTest(unittest.TestCase):
     def test_every_stage_has_a_level(self):
         self.assertEqual([lv.stage for lv in E1M1_STAGES], list(doom_level_env.STAGES["E1M1"]))
         paths = {lv.model_path for lv in [get_level("doom_E1M1"), *E1M1_STAGES]}
-        self.assertEqual(len(paths), 4)  # none overwrites another's model
+        self.assertEqual(len(paths), 5)  # none overwrites another's model
         for level in E1M1_STAGES:
             self.assertIs(get_level(level.key), level)
             self.assertNotIn(level, ALL_LEVELS)
@@ -112,6 +112,47 @@ class StageGameTest(unittest.TestCase):
                     _, reward, done, _, info = env.step(action[button])
             self.assertTrue(done)
             self.assertGreaterEqual(reward, 1000.0)
+
+    def test_stage3_starts_can_be_finished(self):
+        env = self.make("doom_E1M1_stage3", exploration_bonus_per_cell=0.0)
+        names = [b.name for b in env.unwrapped.game.get_available_buttons()]
+        action = {
+            names[list(row).index(1)]: i
+            for i, row in enumerate(env.unwrapped.button_map) if sum(row)
+        }
+        # North through the passage, west across the next room, south through the door.
+        rest = [(224, 1320), (224, 1540), (-224, 1540), (-224, 1300), (-400, 1296)]
+        routes = {
+            "room before, south": [(440, 1020), (230, 1180)] + rest,
+            "room before, north": [(230, 1180)] + rest,
+            "far side of the next room": rest[2:],
+        }
+        tried = set()
+        env.reset(seed=5)
+        for _ in range(60):
+            _, info = env.reset()
+            area = info["start_area"]
+            if area not in routes or area in tried:
+                continue
+            tried.add(area)
+            done = False
+            for goal in routes[area]:
+                for step in range(150):
+                    x, y, angle = where(env)
+                    if done or math.dist((x, y), goal) < 20:
+                        break
+                    off = math.degrees(math.atan2(goal[1] - y, goal[0] - x)) - angle
+                    off = (off + 180) % 360 - 180
+                    if abs(off) > 8:
+                        button = "TURN_LEFT" if off > 0 else "TURN_RIGHT"
+                    elif x < -345 or (1380 < y < 1440 and x < -150 and step % 10 == 0):
+                        button = "USE"
+                    else:
+                        button = "MOVE_FORWARD"
+                    _, reward, done, _, info = env.step(action[button])
+            self.assertTrue(done, area)
+            self.assertGreaterEqual(reward, 1000.0, area)
+        self.assertEqual(tried, set(routes))
 
     def test_first_picture_is_from_the_new_place(self):
         env = self.make("doom_E1M1_stage1")
