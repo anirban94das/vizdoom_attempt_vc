@@ -57,6 +57,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn.functional as F
+from matplotlib.colors import LinearSegmentedColormap
 from torch import nn
 
 N_STACK = 4       # matches VecFrameStack(vec_env, n_stack=4) in train_common.py
@@ -491,43 +492,59 @@ def plot_deconv_topk(results: list[dict], out_path: Path, layer_idx: int, channe
     print(f"[deconv-topk] saved: {out_path}")
 
 
+def _effect_colormap() -> LinearSegmentedColormap:
+    """Blue (hiding it raises the output) through transparent to red (hiding
+    it lowers it). The stronger the effect, the less see-through, so spots that
+    don't matter show the plain frame."""
+    x = np.linspace(-1, 1, 257)
+    rgba = np.empty((x.size, 4))
+    rgba[:, :3] = np.where(x[:, None] < 0, (0.13, 0.35, 0.95), (0.90, 0.10, 0.10))
+    rgba[:, 3] = 0.8 * np.abs(x) ** 0.7
+    return LinearSegmentedColormap.from_list("effect", rgba, N=257)
+
+
 def plot_occlusion(result: dict, frame01: torch.Tensor, out_path: Path, action_labels: list[str] | None = None) -> None:
+    """One panel per action, then one for the value estimate. The actions all
+    use the same scale, -1 to 1 (the most a probability can change), so a tiny
+    effect looks tiny. The value has no fixed range, so it keeps its own."""
+    probs = result["baseline_probs"]
     n_actions = result["prob_drop"].shape[-1]
     labels = action_labels or [f"action {i}" for i in range(n_actions)]
+    chosen = int(np.argmax(probs))
     n_panels = n_actions + 1
-    cols = min(n_panels, 4)
+    cols = n_panels if n_panels <= 4 else 3 if n_panels <= 6 else min(5, (n_panels + 1) // 2)
     rows = (n_panels + cols - 1) // cols
-    fig, axes = plt.subplots(rows, cols, figsize=(4 * cols, 4 * rows))
+    fig, axes = plt.subplots(rows, cols, figsize=(3.3 * cols, 3.5 * rows + 0.5), layout="constrained")
     axes = np.atleast_1d(axes).flatten()
-    bg = _background(frame01)
+    bg = 0.3 + 0.7 * _normalize01(_background(frame01))  # lighter, so the colours stand out
+    cmap = _effect_colormap()
 
     for i in range(n_actions):
         heat = upsample_grid(result["prob_drop"][:, :, i])
-        vmax = np.abs(heat).max() or 1.0
         ax = axes[i]
-        ax.imshow(bg, cmap="gray")
-        im = ax.imshow(heat, cmap="coolwarm", alpha=0.55, vmin=-vmax, vmax=vmax)
-        ax.set_title(f"{labels[i]}\nP={result['baseline_probs'][i]:.3f}", fontsize=9)
+        ax.imshow(bg, cmap="gray", vmin=0, vmax=1)
+        action_im = ax.imshow(heat, cmap=cmap, vmin=-1, vmax=1)
+        ax.set_title(f"{labels[i]}  {probs[i]:.2f}" + ("  (chosen)" if i == chosen else ""),
+                     fontsize=11, fontweight="bold" if i == chosen else "normal")
         ax.axis("off")
-        fig.colorbar(im, ax=ax, fraction=0.046)
         print(f"[occlusion] {labels[i]}: prob_drop min={heat.min():.4f} max={heat.max():.4f} "
               f"mean={heat.mean():.4f} std={heat.std():.4f}")
 
     value_heat = upsample_grid(result["value_drop"])
     vmax = np.abs(value_heat).max() or 1.0
     ax = axes[n_actions]
-    ax.imshow(bg, cmap="gray")
-    im = ax.imshow(value_heat, cmap="coolwarm", alpha=0.55, vmin=-vmax, vmax=vmax)
-    ax.set_title(f"value\nV={result['baseline_value']:.3f}", fontsize=9)
+    ax.imshow(bg, cmap="gray", vmin=0, vmax=1)
+    ax.imshow(value_heat, cmap=cmap, vmin=-vmax, vmax=vmax)
+    ax.set_title(f"Expected reward  {result['baseline_value']:.1f}  (own scale, ±{vmax:.1f})", fontsize=10)
     ax.axis("off")
-    fig.colorbar(im, ax=ax, fraction=0.046)
     print(f"[occlusion] value: value_drop min={value_heat.min():.4f} max={value_heat.max():.4f} "
           f"mean={value_heat.mean():.4f} std={value_heat.std():.4f}")
 
     for ax in axes[n_panels:]:
         ax.axis("off")
-    fig.suptitle(f"occlusion sensitivity (patch={result['patch_size']}, stride={result['stride']})")
-    fig.tight_layout()
+    fig.colorbar(action_im, ax=axes.tolist(), location="bottom", shrink=0.6, aspect=40, pad=0.02,
+                 label="Drop in the button's probability when this spot is hidden\n"
+                       "(red: less likely, blue: more likely)")
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
     print(f"[occlusion] saved: {out_path}")

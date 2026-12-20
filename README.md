@@ -111,7 +111,7 @@ It never gets its position on the map, the score, or the large picture you see w
 Images of which parts of the screen an agent's decision depends on. They use the techniques from Zeiler & Fergus (2014) and Simonyan et al. (2013), described in [`VISUALIZING_WHAT_THE_CNN_SEES.md`](VISUALIZING_WHAT_THE_CNN_SEES.md). For each one, the **agent itself played** the level up to that frame, so it's a situation the agent actually reaches.
 
 How to read them:
-- **Occlusion sensitivity:** a grey 12×12 patch is slid across the frame, and each panel shows how much one action's probability drops when that spot is hidden. **Red = hiding this spot lowers that action's probability**, i.e. the decision depends on it. **Blue = covering this spot makes that action more likely.** Each panel has its own colour scale. The last panel does the same for the value estimate (how much reward the agent expects).
+- **Occlusion sensitivity:** a grey 12×12 patch is slid across the frame, and each panel shows how much one action's probability drops when that spot is hidden. **Red = hiding this spot lowers that action's probability**, i.e. the decision depends on it. **Blue = covering this spot makes that action more likely.** All buttons share one scale, from -1 to 1, so a pale spot is a small effect and a plain grey panel means nothing you hide changes that button. The last panel does the same for the reward the agent expects, on its own scale.
 - **Saliency:** the gradient of the chosen action's probability with respect to each pixel. Bright pixels are the ones where a small change would move the decision most.
 
 **basic** — the monster is right of center and the agent moves right (P=0.999). Hiding the monster, or the stretch of back wall to its left, is what removes that choice: it's lining up its shot from where the monster stands.
@@ -166,7 +166,7 @@ The same thing happened in all five frames tested (after 8, 20, 35, 50 and 70 st
 
 <img src="docs/cnn_vision/take_cover/occlusion.png" width="720">
 
-**deadly_corridor before the fix (an earlier, collapsed model)** — two enemies are right in front of it, and the agent still picks MOVE_FORWARD with P=1.000. Hiding any part of the frame barely changes that: the largest drop is 0.18, at one small spot next to an enemy. The other actions' panels are around 1e-11, which is numerical noise drawn at an autoscaled colour range. It hardly responds to what's on screen. That's the reward hack described under Known gotchas, as a picture. (This is the ~2M-step model from before 2026-12-11.)
+**deadly_corridor before the fix (an earlier, collapsed model)** — two enemies stand right in front of it, and the agent picks MOVE_FORWARD (P=0.997). ATTACK stays at 0.00 wherever the patch goes, so nothing on screen makes it shoot. The only thing that changes its mind is a patch to the right of center, which makes it turn right (up to 0.99). That's the reward hack described under Known gotchas, as a picture. (This is a model with about 2.06M training steps, from before 2026-12-11.)
 
 <img src="docs/cnn_vision/deadly_corridor_collapsed/occlusion.png" width="720">
 <img src="docs/cnn_vision/deadly_corridor_collapsed/saliency_action.png" width="480">
@@ -192,13 +192,15 @@ It writes to `docs/cnn_vision/<scenario>/` and prints which action the agent pic
 - **`--scenario`** takes any scenario key (`basic`, `defend_the_line`, `health_gathering`, ..., or `doom_<MAP>`), the same keys as `export_model.py`.
 - **`--model`** uses another model file instead of the level's one in `models/latest/`.
 - **`--warmup-steps`** sets how many steps the agent plays before the frame is captured.
-- **Reproducibility:** with the same `--seed` (default 0) and the same model, a re-run gives the same frame. A newer model checkpoint plays differently, so it captures a different frame. Checked on 2026-12-20: every image above still matches the models saved on the development machine, except the collapsed one, whose model is gone.
+- **Reproducibility:** with the same `--seed` (default 0) and the same model, a re-run gives the same frame. A newer model checkpoint plays differently, so it captures a different frame. Checked on 2026-12-20: the images above were made from the models saved on the development machine. The collapsed one comes from `models/backups/kept_from_git/ppo_deadly_corridor_shaped.zip`, passed with `--model`, `--warmup-steps 34` and its own `--out-dir`.
 
 This works for the usual agent only: the script refuses `basic_audio` and any level with `_extra` or `_memory`, because their decisions depend on more than these pictures.
 
 The techniques are implemented in `visualize_cnn_diagnostics.py`. `visualize_cnn_vision.py` adds the DOOM-specific parts on top: finding the scenario's model, letting the agent play to the frame, and naming the buttons. No extra setup is needed beyond `requirements.txt`.
 
 ## Research papers implemented here
+
+New to these ideas? [`docs/reading_guide.html`](docs/reading_guide.html) explains each technique in plain words and says what to read first. GitHub shows it as code, so download it or open it from your copy of the project.
 
 **Written in this repo:**
 
@@ -328,6 +330,14 @@ Add `_extra` to any level except `basic_audio` to also give the agent markings f
 ```powershell
 python train.py defend_the_center_extra
 python watch.py defend_the_center_extra
+```
+
+One agent can also learn all 11 screen levels at once, instead of one agent per level. It gets the extra inputs and the same 9 buttons everywhere, and isn't told which level it's on. `defend_the_line` is left out of training, to test it on a level it has never seen. The code is tested, but no full training run has been scored yet:
+
+```powershell
+python all_levels.py train --seed 0
+python all_levels.py score                   # 100 episodes per level, next to the one-level agents
+python all_levels.py watch defend_the_line
 ```
 
 Add `_memory` to any level for an agent that remembers: an LSTM carries what it saw from step to step, for as long as the episode lasts (the usual agent only sees its last four frames). It also trains its own separate model, starting from scratch. It's meant for levels where the agent has to remember where it has been, like `my_way_home`. It shows no clear gain there, but looks promising on `health_gathering_supreme` (see Status). On `my_way_home`, learning from a person (below) worked much better:
@@ -493,6 +503,11 @@ visualize_cnn_vision.py           "What the CNN sees" images (occlusion,
                                    saliency, deconvnet) for a trained model
 visualize_cnn_diagnostics.py      The Zeiler & Fergus techniques used by the
                                    above (also runs standalone)
+docs/reading_guide.html           The techniques in plain words, with what to read
+                                   about each (open it in a browser)
+all_levels.py                     One agent for all 11 screen levels: train,
+                                   score, watch
+trajectory_log.py                 What watch.py --record saves
 docs/cnn_vision/                  Committed output of the above, shown in
                                    the "What the CNN sees" section
 viz_renders/                      Gitignored output of train_ui.py's
@@ -584,7 +599,7 @@ The 2231 model is the saved one. Don't resume a model from before this change: i
 - **ViZDoom crashes at 1280x960 and 1600x1200.** With version 1.3.0 on this machine, `DoomGame.init()` ends the whole process at those sizes, with no Python error. Watching uses at most 1024x768 (`envs/hd_view.py`).
 - **Stopping mid-save could destroy the only checkpoint, and a collapsed policy overwrote the good one (fixed 2026-12-15).** Saves are now atomic, and `models/best/` keeps the best-scoring model separately.
 
-## Future enhancements (1-3 and 10-13 done; 4, 6 and 8 built, 5 and 9 partly built; 7 is an idea)
+## Future enhancements (1-3 and 10-13 done; 4, 6 and 8 built, 5, 7 and 9 partly built)
 
 Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Future enhancements" for the fuller reasoning behind each.
 

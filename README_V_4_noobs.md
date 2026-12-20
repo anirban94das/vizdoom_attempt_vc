@@ -78,7 +78,7 @@ You can give it more by adding to the level's name:
 
 ### Looking through its eyes
 
-We can find out which parts of the picture matter by covering one small patch at a time and checking whether the agent changes its mind. **Red** means "hide this and it becomes less likely to press that button". **Blue** means the opposite. There's one panel per button, and the last one shows how well the agent thinks it's doing.
+We can find out which parts of the picture matter by covering one small patch at a time and checking whether the agent changes its mind. **Red** means "hide this and it becomes less likely to press that button". **Blue** means the opposite. The stronger the colour, the bigger the effect. There's one panel per button, and the last one shows how well the agent thinks it's doing.
 
 **`defend_the_center`:** the small dark figure above the gun is most likely an enemy. The agent is 91% sure it should fire. Cover the figure, and it stops firing and turns left to look for another one.
 
@@ -88,7 +88,7 @@ We can find out which parts of the picture matter by covering one small patch at
 
 <img src="docs/cnn_vision/my_way_home/occlusion.png" width="720">
 
-`README.md` → "What the CNN sees" has more of these heat maps, for ten levels. One finding: put a plain grey square anywhere near eye level, and the `deadly_corridor` agent turns towards it and shoots, as if it were an enemy. In the picture below, look at the dark blue spots at eye level in the TURN_LEFT and TURN_RIGHT panels: a square on the left makes the agent turn left, and one on the right makes it turn right.
+`README.md` → "What the CNN sees" has more of these heat maps, for ten levels. One finding: put a plain grey square anywhere near eye level, and the `deadly_corridor` agent turns towards it and shoots, as if it were an enemy. In the picture below, look at the strong blue spots at eye level in the TURN_LEFT and TURN_RIGHT panels: a square on the left makes the agent turn left, and one on the right makes it turn right.
 
 <img src="docs/cnn_vision/deadly_corridor/occlusion.png" width="720">
 
@@ -152,6 +152,8 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 
 ## The research behind it
 
+**Want to learn how this works?** Open [`docs/reading_guide.html`](docs/reading_guide.html) in your browser. It explains every technique in plain words and says what to read first. The short version:
+
 This project is built on published research. In plain words, these are the papers we use:
 
 - **How it learns:** [PPO](https://arxiv.org/abs/1707.06347) (2017) improves the agent in small, careful steps. [GAE](https://arxiv.org/abs/1506.02438) (2015) helps it work out which actions were better than expected. The "staying curious" bonus is used in a [2016 paper](https://arxiv.org/abs/1602.01783) from DeepMind, and "shrinking the numbers" is studied in [this one](https://arxiv.org/abs/2005.12729) from 2020.
@@ -165,11 +167,11 @@ The looking-inside and copying parts are written in this project. Most of the re
 
 ## What's next on the roadmap
 
-Every level except the full DOOM maps has now had at least one try. Two changes, staying curious and shrinking the numbers, helped on most of them, so they're now switched on everywhere. Marking enemies and items for the agent (`_extra`) helped on all five levels where we compared it, and copying a person solved the maze in `my_way_home`. `python results.py` checks that each agent beats simple play. Now comes the big one: full DOOM levels. On `E1M1`, agents can already finish from the room before the exit room (see item 5 below), and next they start further back. Full levels are also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
+Every level except the full DOOM maps has now had at least one try. Two changes, staying curious and shrinking the numbers, helped on most of them, so they're now switched on everywhere. Marking enemies and items for the agent (`_extra`) helped on all five levels where we compared it, and copying a person solved the maze in `my_way_home`. `python results.py` checks that each agent beats simple play. Now comes the big one: full DOOM levels. On `E1M1`, agents can already finish from the room before the exit room (see item 5 below), but starting further back made them forget what they'd learned, so that's the next thing to fix. Full levels are also where the deferred LLM-as-strategic-planner idea would slot in if revisited.
 
 ## Future enhancements (ideas on the shelf)
 
-Things that could make the agent learn better or make experimenting easier, in plain terms. Items 1, 2, 3, 10, 11, 12 and 13 are built. Item 4 is built with mixed results, item 6 is built and clearly helps, item 8 is built and solved one level, items 5 and 9 are partly built, and item 7 is still an idea.
+Things that could make the agent learn better or make experimenting easier, in plain terms. Items 1, 2, 3, 10, 11, 12 and 13 are built. Item 4 is built with mixed results, item 6 is built and clearly helps, item 8 is built and solved one level, and items 5, 7 and 9 are partly built.
 
 1. **A fair scorecard. ✅ Built.** Right now the reward curve mixes the game's own score with the bonus points we add for hits, kills, exploring, etc. Change a bonus and the curve moves even if the agent plays exactly the same. Every training run now periodically plays a few test episodes with all bonuses switched off and records just the game's own score — like a standardised exam next to the homework marks (`training_utils.py`'s `UnshapedEvalCallback`, logged to TensorBoard and `logs/training_history.jsonl`).
 2. **A "try the knobs" script. ✅ Built.** Instead of guessing bonus values one run at a time, `ablation.py` runs the same level several times with different bonus settings and prints a table comparing them on the fair scorecard above (`python ablation.py --scenario <level>`). It has now run start-to-finish once (on `basic`) and works, but that first test couldn't show anything: `basic` has no bonuses to compare and the run was far too short to learn. Try it on a level that actually uses bonuses, with at least 100k steps.
@@ -182,9 +184,9 @@ Things that could make the agent learn better or make experimenting easier, in p
 5. **Start easy, get harder (curriculum).** A brand-new agent will never reach the exit of a full DOOM level, so it never learns that reaching the exit is the goal. Start at the lowest skill with short episodes (maybe near the exit), and raise the difficulty as it starts succeeding. **The first stages work on `doom_E1M1`.**
    - **How it works:** the agent learns the level backwards. First it starts right beside the exit switch and only has to press it. Then it starts in the room before, then further and further back, until it plays from the real start. After that, the monsters get harder.
    - **What could go wrong:** the map has a key and locked doors, and an agent that starts past a door never learns to fetch the key. It may also need a memory to find its way.
-   - **How it's going:** starting beside the switch, all three test agents press it every time. Starting in the room before, they first got stuck at the door, so we added a stage that starts right at it. Now they finish from that room in 45, 31 and 48 of 52 tries, against 2, 17 and 2 before. Next: start further back.
+   - **How it's going:** starting beside the switch, all three test agents press it every time. Starting in the room before, they first got stuck at the door, so we added a stage that starts right at it. Now they finish from that room in 45, 31 and 48 of 52 tries, against 2, 17 and 2 before. Starting two rooms back didn't work yet: the agents finished only 4, 15 and 32 of 100 tries and forgot much of what they knew. Far from the exit, they rarely see the big reward for finishing, while fighting still pays.
 6. **Show the network the HUD numbers directly. ✅ Built, and it clearly helps.** Add `_extra` to a level name (`python train.py health_gathering_extra`) and the network also gets its health, armor, ammo and weapon as numbers, plus markings showing where enemies and pickups are. That way it doesn't have to learn to read the on-screen digits from pixels. It beat the usual agent on all five levels where we compared them. On `defend_the_center` it scored about three times as much. We haven't tested the numbers and the markings separately, so we don't know which helps more.
-7. **Groundwork for the LLM planner idea.** Before putting an LLM anywhere near the controls, just log a short text description of the game state (health, ammo, enemies in view, how much has been explored) plus a screenshot every few seconds while training runs. That gives real data to test planner prompts against offline, with no risk to training.
+7. **Groundwork for the LLM planner idea. 🔧 Partly built.** `python watch.py defend_the_line --episodes 3 --record` now saves these notes and pictures while you watch. Nothing reads them yet. The idea: before putting an LLM anywhere near the controls, just log a short text description of the game state (health, ammo, enemies in view, how much has been explored) plus a screenshot about every second while an agent plays. That gives real data to test planner prompts against offline, with no risk to training.
 8. **Let a human show it the ropes first. ✅ Built, and it solved `my_way_home`:** three agents copied six minutes of a person playing, then practised, and now score 0.96 to 0.98 (the person: 0.97). That needed one more fix: exploring used to pay far more than reaching the goal, so agents wandered around instead. It didn't work for `deadly_corridor` and `predict_position` yet, where there was much less play to learn from. You play a level for 10–15 minutes (`record_human.py`), a new agent learns to press the buttons you pressed (`copy_human.py`), and *then* normal training takes over. Skips the long phase where the agent wanders into walls. You play under the agent's rules, one button at a time, so it can do everything you show it.
 9. **Housekeeping for experiments.** Short video clips of test episodes, a `--seed` option so runs are repeatable, and a simple results table. **The `--seed` part is built:** `python train.py basic --seed 0` (or the **Seed** box in the launcher) makes a fresh run repeatable — run it twice and the reward curves line up closely. Leave it blank for a random run. **The results table is built too:** `python results.py` shows each model's score next to players with no skill at all: one that does nothing, one that holds a single button, and one that mashes buttons at random. If a model can't beat those, it hasn't really learned. The videos aren't built yet.
 
@@ -193,4 +195,4 @@ Things that could make the agent learn better or make experimenting easier, in p
 12. **Make the fair scorecard really fair. ✅ Built.** The test episodes from item 1 used to have random monster placement, so the score jumped around. Now every test plays the same episodes, so scores can be compared. It's still only 5 episodes, so treat small differences with care. A model now has to beat the old best over 20 episodes before it's saved as the new best, so one lucky test isn't enough.
 13. **Use less memory. ✅ Built.** Each of the 12 game copies used to load the whole machine-learning library, though it only needs the game. Now only the main training program loads it, so training takes about 2 GB of free memory instead of about 6 GB.
 
-Items 6, 7 and 8 were flagged as the most interesting ones. 6 and 8 are now built, which leaves 7.
+Items 6, 7 and 8 were flagged as the most interesting ones. 6 and 8 are now built, and the first part of 7 is too.

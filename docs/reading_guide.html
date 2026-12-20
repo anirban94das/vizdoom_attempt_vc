@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the DOOM agent learns: a reading guide</title>
+<style>
+:root{
+  --bg:#f4f6f8; --panel:#fff; --ink:#18212b; --soft:#55626f; --line:#d5dce3;
+  --red:#c22626; --blue:#1f55d6; --redbg:#fbeaea; --bluebg:#e8eefc;
+  --sans:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:"Cascadia Code",Consolas,"SF Mono",Menlo,monospace;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#12171d; --panel:#1a2129; --ink:#e6ebf0; --soft:#a1adb9; --line:#313c47;
+  --red:#ff8078; --blue:#8db0ff; --redbg:#3a2023; --bluebg:#1d2b4a;
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:1.5rem}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.0625rem/1.65 var(--sans)}
+a{color:var(--blue);text-underline-offset:.18em}
+a:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:2px}
+code{font:.9em var(--mono);white-space:nowrap}
+.wrap{max-width:74rem;margin:0 auto;padding:0 1.5rem}
+header{border-bottom:1px solid var(--line);background:var(--panel)}
+header .wrap{padding-top:3.5rem;padding-bottom:2.5rem}
+h1{font-size:clamp(2rem,5vw,3.25rem);line-height:1.1;letter-spacing:-.025em;font-weight:750;margin:0 0 1rem;max-width:18ch;text-wrap:balance}
+header p{max-width:62ch;margin:0;color:var(--soft);font-size:1.15rem}
+.layout{display:grid;grid-template-columns:14rem minmax(0,1fr);gap:3.5rem;padding-top:2.5rem;padding-bottom:5rem}
+nav{position:sticky;top:1.5rem;align-self:start;font-size:.95rem}
+nav ul{list-style:none;margin:0;padding:0;border-left:2px solid var(--line)}
+nav a{display:block;padding:.3rem 0 .3rem 1rem;margin-left:-2px;border-left:2px solid transparent;color:var(--soft);text-decoration:none}
+nav a:hover{color:var(--ink);border-color:var(--blue)}
+main{min-width:0}
+section{padding-bottom:3.25rem}
+section+section{border-top:1px solid var(--line);padding-top:2.75rem}
+h2{font-size:1.7rem;line-height:1.2;letter-spacing:-.015em;margin:0 0 .75rem;text-wrap:balance}
+h3{font-size:1rem;margin:1.75rem 0 .25rem}
+main p{max-width:68ch;margin:.75rem 0}
+.here{background:var(--bluebg);border-radius:8px;padding:1rem 1.25rem;margin:1.25rem 0;max-width:46rem}
+.here p{margin:.35rem 0}
+.read{list-style:none;margin:.25rem 0 0;padding:0;max-width:46rem}
+.read li{padding:.8rem 0;border-top:1px solid var(--line)}
+.read li:first-child{border-top:0}
+.read a{font-weight:650}
+.read span{color:var(--soft);display:block;font-size:.98rem}
+ol.path{max-width:46rem;padding-left:1.4rem}
+ol.path li{padding:.45rem 0 .45rem .35rem}
+ol.path li::marker{font-weight:700;color:var(--blue)}
+.scroll{overflow-x:auto;margin:1.25rem 0}
+table{border-collapse:collapse;font-size:.98rem;font-variant-numeric:tabular-nums;min-width:30rem}
+th,td{text-align:left;padding:.5rem 1.5rem .5rem 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--soft);font-weight:600}
+figure{margin:1.5rem 0}
+figure img{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:.75rem}
+figcaption{color:var(--soft);font-size:.97rem;margin-top:.6rem;max-width:68ch}
+.r{color:var(--red);font-weight:700}.b{color:var(--blue);font-weight:700}
+footer{border-top:1px solid var(--line);color:var(--soft);font-size:.95rem;padding:1.5rem 0 3rem}
+@media (max-width:56rem){
+  .layout{grid-template-columns:minmax(0,1fr);gap:2rem}
+  nav{position:static}
+  nav ul{border:0;display:flex;flex-wrap:wrap;gap:.25rem 1.1rem}
+  nav a{padding:.2rem 0;margin:0;border:0;color:var(--blue)}
+}
+@media print{nav{display:none}.layout{display:block}section{break-inside:avoid-page}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>How the DOOM agent learns</h1>
+<p>Each technique behind this project in plain words, what happened when we tried it, and what to read to understand it properly.</p>
+</div></header>
+
+<div class="wrap layout">
+<nav aria-label="Sections"><ul>
+<li><a href="#start">Where to start</a></li>
+<li><a href="#ppo">Learning by trial (PPO)</a></li>
+<li><a href="#seeing">Seeing the screen</a></li>
+<li><a href="#stable">Keeping it trying</a></li>
+<li><a href="#rewards">Choosing rewards</a></li>
+<li><a href="#extra">Extra inputs</a></li>
+<li><a href="#memory">Memory</a></li>
+<li><a href="#copying">Copying a person</a></li>
+<li><a href="#backwards">Learning backwards</a></li>
+<li><a href="#many">One agent, many levels</a></li>
+<li><a href="#inside">Looking inside</a></li>
+<li><a href="#testing">Trusting a score</a></li>
+<li><a href="#planner">Next: a planner</a></li>
+</ul></nav>
+
+<main>
+<section id="start">
+<h2>Where to start</h2>
+<p>If you read only four things, read these, in this order. None of them is a research paper, and together they cover most of what the project does.</p>
+<ol class="path">
+<li><a href="https://karpathy.github.io/2016/05/31/rl/">Pong from Pixels</a>, by Andrej Karpathy. A network learns a game from the screen alone, as ours does, in a small program you can follow line by line.</li>
+<li><a href="https://cs231n.github.io/convolutional-networks/">Convolutional networks</a>, from Stanford's CS231n course. How a network turns a picture into something it can act on.</li>
+<li><a href="https://spinningup.openai.com/en/latest/algorithms/ppo.html">Proximal Policy Optimization</a>, from OpenAI's Spinning Up. The training method we use, with the key ideas before the maths.</li>
+<li><a href="https://openai.com/index/faulty-reward-functions/">Faulty reward functions in the wild</a>, from OpenAI. A boat learns to go in circles instead of racing. Our agents made the same kind of mistake twice.</li>
+</ol>
+<p>For a whole textbook, <a href="http://incompleteideas.net/book/the-book-2nd.html">Sutton and Barto's <cite>Reinforcement Learning: An Introduction</cite></a> is the standard one, and its website offers it free.</p>
+</section>
+
+<section id="ppo">
+<h2>Learning by trial: PPO</h2>
+<p>The agent plays, sees which actions led to more reward than it expected, and makes those a little more likely. The danger is changing too much at once, because one bad update can wreck everything it knew. <strong>Proximal Policy Optimization</strong> limits how far each update can move.</p>
+<div class="here"><p><strong>In this project:</strong> 12 games run side by side. Every 128 steps the agent learns from what happened, then plays on. An early run on <code>basic</code> still collapsed into pressing one button, so training now also cuts an update short when it moves too far (<code>--target-kl</code>).</p></div>
+<h3>Read</h3>
+<ul class="read">
+<li><a href="https://lilianweng.github.io/posts/2018-04-08-policy-gradient/">Policy Gradient Algorithms</a><span>Lilian Weng. The family PPO belongs to, and how each method led to the next.</span></li>
+<li><a href="https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/">The 37 Implementation Details of PPO</a><span>Small choices that decide whether PPO works. The best match for reading our <code>train_common.py</code>.</span></li>
+<li><a href="https://arxiv.org/abs/1707.06347">Proximal Policy Optimization Algorithms</a><span>Schulman et al., 2017. The original paper. Our settings are based on its Atari experiments.</span></li>
+<li><a href="https://arxiv.org/abs/1506.02438">Generalized Advantage Estimation</a><span>Schulman et al., 2015. How PPO judges whether an action turned out better than expected.</span></li>
+<li><a href="https://arxiv.org/abs/1712.00378">Time Limits in Reinforcement Learning</a><span>Pardo et al., 2018. Why running out of time must not be treated like dying. We had this bug.</span></li>
+</ul>
+</section>
+
+<section id="seeing">
+<h2>Seeing the screen</h2>
+<p>A <strong>convolutional network</strong> slides small pattern detectors over the picture. Early layers find edges, and later ones combine them into bigger shapes. The agent gets four small grey pictures at once, so it can tell which way things move.</p>
+<div class="here"><p><strong>In this project:</strong> the pictures are 84 by 84 dots, and the network is the one DeepMind used for Atari games. The agent picks one action every four game tics, about nine times a second.</p></div>
+<h3>Read</h3>
+<ul class="read">
+<li><a href="https://doi.org/10.1038/nature14236">Human-level control through deep reinforcement learning</a><span>Mnih et al., 2015. Where the network and the four-picture input come from. We don't use its learning method, DQN.</span></li>
+<li><a href="https://arxiv.org/abs/1605.02097">ViZDoom: A Doom-based AI Research Platform</a><span>Kempka et al., 2016. The software that lets a program play DOOM.</span></li>
+</ul>
+</section>
+
+<section id="stable">
+<h2>Keeping it trying</h2>
+<p>An agent that settles on the first thing that works never finds anything better. Two settings helped most here. An <strong>entropy bonus</strong> pays a little for staying unpredictable. <strong>Reward normalization</strong> scales rewards to a steady size, so large ones don't drown out everything else the network is learning.</p>
+<div class="here"><p><strong>In this project:</strong> on <code>defend_the_line</code>, the two together took the agent from only holding down fire to turning and aiming.</p></div>
+<div class="scroll"><table>
+<thead><tr><th>Level</th><th>Without</th><th>With both</th></tr></thead>
+<tbody>
+<tr><td><code>defend_the_line</code></td><td>10.6, 10.6, 10.6</td><td>19.4, 17.7, 19.6</td></tr>
+<tr><td><code>take_cover</code></td><td>369, 240, 244</td><td>1232, 589, 662</td></tr>
+<tr><td><code>simpler_basic</code></td><td>-90, -300, -67</td><td>88, 88, 88</td></tr>
+</tbody></table></div>
+<p>Each number is one training run, scored over 100 episodes.</p>
+<h3>Read</h3>
+<ul class="read">
+<li><a href="https://arxiv.org/abs/1602.01783">Asynchronous Methods for Deep Reinforcement Learning</a><span>Mnih et al., 2016. Shows the entropy bonus at work. We use that idea, not the paper's method (A3C).</span></li>
+<li><a href="https://arxiv.org/abs/2005.12729">Implementation Matters in Deep Policy Gradients</a><span>Engstrom et al., 2020. How much details such as reward scaling matter.</span></li>
+<li><a href="https://arxiv.org/abs/2006.05990">What Matters In On-Policy Reinforcement Learning?</a><span>Andrychowicz et al., 2020. A very large comparison of such settings. Good for looking one up.</span></li>
+</ul>
+</section>
+
+<section id="rewards">
+<h2>Choosing rewards</h2>
+<p>The game's own score often says too little, so we add bonuses for hits, kills or exploring. This is <strong>reward shaping</strong>, and it's easy to get wrong: the agent learns what you pay for, not what you meant.</p>
+<div class="here">
+<p><strong>In this project:</strong> the <code>deadly_corridor</code> agent never fired a shot. It ran through the crossfire and was paid when monsters hit each other. Paying a tenth as much for running and more for kills got it to fight, with about five kills a round.</p>
+<p>The <code>health_gathering</code> agent stood still, because staying alive already paid. Paying only for medkits, together with the two settings above, fixed it.</p>
+</div>
+<h3>Read</h3>
+<ul class="read">
+<li><a href="https://deepmind.google/discover/blog/specification-gaming-the-flip-side-of-ai-ingenuity/">Specification gaming: the flip side of AI ingenuity</a><span>DeepMind. Many examples of agents that did what was asked instead of what was wanted.</span></li>
+<li><a href="https://people.eecs.berkeley.edu/~pabbeel/cs287-fa09/readings/NgHaradaRussell-shaping-ICML1999.pdf">Policy invariance under reward transformations</a> (PDF)<span>Ng, Harada and Russell, 1999. Which bonuses can be added without changing the best strategy. Ours don't come with that guarantee.</span></li>
+<li><a href="https://arxiv.org/abs/1606.01868">Unifying Count-Based Exploration and Intrinsic Motivation</a><span>Bellemare et al., 2016. Paying an agent to visit new places. Our version is far simpler: a bonus for each new square of the map.</span></li>
+</ul>
+</section>
+
+<section id="extra">
+<h2>Extra inputs</h2>
+<p>Instead of making the agent work out everything from dots, we can tell it more: a second picture that marks enemies and pickups, plus its health, armor, ammo and weapon as numbers.</p>
+<div class="here"><p><strong>In this project:</strong> this was the clearest gain of all. It helped on all five levels where we compared it. On <code>defend_the_center</code> the three runs scored 21 to 23, against 5 to 8 without it. It's also extra help: the agent is told where the enemies are.</p></div>
+<h3>Read</h3>
+<ul class="read">
+<li><a href="https://arxiv.org/abs/1609.05521">Playing FPS Games with Deep Reinforcement Learning</a><span>Lample and Chaplot, 2016. Also DOOM. They use the game's own information, such as whether an enemy is visible, only during training.</span></li>
+</ul>
+</section>
+
+<section id="memory">
+<h2>Memory</h2>
+<p>The usual agent sees about a third of a second. An <strong>LSTM</strong> gives it numbers that it updates and carries from step to step, so it can use something it saw earlier.</p>
+<div class="here"><p><strong>In this project:</strong> mixed results. There was no clear gain in the <code>my_way_home</code> maze. It looks promising on <code>health_gathering_supreme</code>, where two of three runs beat the saved agent.</p></div>
+<h3>Read</h3>
+<ul class="read">
+<li><a href="https://colah.github.io/posts/2015-08-Understanding-LSTMs/">Understanding LSTM Networks</a><span>Christopher Olah. The clearest explanation, with diagrams. Start here.</span></li>
+<li><a href="https://arxiv.org/abs/1507.06527">Deep Recurrent Q-Learning for Partially Observable MDPs</a><span>Hausknecht and Stone, 2015. What a memory does for a game-playing agent that can't see everything.</span></li>
+<li><a href="https://doi.org/10.1162/neco.1997.9.8.1735">Long Short-Term Memory</a><span>Hochreiter and Schmidhuber, 1997. The original paper, and hard going.</span></li>
+<li><a href="https://sb3-contrib.readthedocs.io/en/master/modules/ppo_recurrent.html">Recurrent PPO</a><span>The documentation for the version we use.</span></li>
+</ul>
+</section>
+
+<section id="copying">
+<h2>Copying a person</h2>
+<p>If an agent almost never reaches the goal by chance, it has nothing to learn from. So a person plays first, and a new agent learns to press the same buttons. This is <strong>behavior cloning</strong>. Normal training then takes over.</p>
+<div class="here"><p><strong>In this project:</strong> six minutes of play solved the <code>my_way_home</code> maze. After practice, the three agents scored 0.96 to 0.98, against the person's 0.97. It didn't work on two other levels, where there was less play to copy.</p></div>
+<h3>Read</h3>
+<ul class="read">
+<li><a href="https://proceedings.neurips.cc/paper/1988/hash/812b4ba287f5ee0bc9d43bbf5bbe87fb-Abstract.html">ALVINN: An Autonomous Land Vehicle in a Neural Network</a><span>Pomerleau, 1988. An early classic: a network that learned to steer a vehicle along a road.</span></li>
+<li><a href="https://arxiv.org/abs/1011.0686">A Reduction of Imitation Learning to No-Regret Online Learning</a><span>Ross, Gordon and Bagnell, 2010. Why copies drift into places the person never went, and a cure called DAgger. We use more training instead.</span></li>
+</ul>
+</section>
+
+<section id="backwards">
+<h2>Learning backwards</h2>
+<p>On a full DOOM level, a new agent never finds the exit. So we start it beside the exit, then further and further back. A sequence that gets harder like this is called a <strong>curriculum</strong>.</p>
+<div class="here"><p><strong>In this project:</strong> on <code>E1M1</code>, agents got stuck at the door to the exit room until we added a stage that starts right at it. After that they finished from the room before in 45, 31 and 48 of 52 tries, against 2, 17 and 2. Starting two rooms back made them forget, which isn't solved yet.</p></div>
+<h3>Read</h3>
+<ul class="read">
+<li><a href="https://lilianweng.github.io/posts/2020-01-29-curriculum-rl/">Curriculum for Reinforcement Learning</a><span>Lilian Weng. An overview of ways to order training from easy to hard.</span></li>
+<li><a href="https://arxiv.org/abs/1707.05300">Reverse Curriculum Generation for Reinforcement Learning</a><span>Florensa et al., 2017. The same idea, with the starting points chosen automatically.</span></li>
+<li><a href="https://arxiv.org/abs/1807.06919">Backplay: "Man muss immer umkehren"</a><span>Resnick et al., 2018. Works backwards through a single recorded game.</span></li>
+</ul>
+</section>
+
+<section id="many">
+<h2>One agent, many levels</h2>
+<p>Every level above has its own agent. <code>all_levels.py</code> trains a single one on many levels together. Scores differ hugely between levels, from about 1 to about 2,000, so rewards are scaled separately for each level. Otherwise the biggest numbers would win.</p>
+<div class="here"><p><strong>In this project:</strong> built and tested, but no full training run has been scored yet. <code>defend_the_line</code> is kept out of training, to see how the agent does on a level it has never played.</p></div>
+<h3>Read</h3>
+<ul class="read">
+<li><a href="https://arxiv.org/abs/1809.04474">Multi-task Deep Reinforcement Learning with PopArt</a><span>Hessel et al., 2018. The same scaling problem across many games, with a more advanced solution than ours.</span></li>
+</ul>
+</section>
+
+<section id="inside">
+<h2>Looking inside</h2>
+<p>To find out what a decision depends on, cover one small patch of the picture at a time and see what changes. This is <strong>occlusion sensitivity</strong>. <span class="r">Red</span> means that hiding the spot makes a button less likely, and <span class="b">blue</span> means more likely.</p>
+<figure>
+<img src="cnn_vision/defend_the_center/occlusion.png" alt="Heat maps for defend_the_center, one per button. Hiding the figure above the gun lowers ATTACK and raises TURN_LEFT.">
+<figcaption><code>defend_the_center</code>: the agent is about 90% sure it should fire. Hide the small figure above the gun, and it turns left instead.</figcaption>
+</figure>
+<figure>
+<img src="cnn_vision/deadly_corridor_collapsed/occlusion.png" alt="Heat maps for the collapsed deadly_corridor agent. The ATTACK panel is plain grey, with no reaction anywhere.">
+<figcaption>The corridor agent that never fired: two enemies stand right in front of it, and nothing you hide makes it consider ATTACK.</figcaption>
+</figure>
+<div class="here"><p><strong>Be careful:</strong> the patch can look like something itself. Two of our agents steer towards it. Trying a second patch colour is a quick check.</p></div>
+<h3>Read</h3>
+<ul class="read">
+<li><a href="https://arxiv.org/abs/1311.2901">Visualizing and Understanding Convolutional Networks</a><span>Zeiler and Fergus, 2014. Where occlusion maps and the deconvnet come from.</span></li>
+<li><a href="https://arxiv.org/abs/1711.00138">Visualizing and Understanding Atari Agents</a><span>Greydanus et al., 2018. The closest to our situation: what game-playing agents look at.</span></li>
+<li><a href="https://distill.pub/2020/understanding-rl-vision/">Understanding RL Vision</a><span>Distill, 2020. An interactive article about one game-playing agent.</span></li>
+<li><a href="https://arxiv.org/abs/1312.6034">Deep Inside Convolutional Networks</a><span>Simonyan et al., 2013. Saliency maps: which dots matter most.</span></li>
+<li><a href="https://arxiv.org/abs/1412.6806">Striving for Simplicity</a><span>Springenberg et al., 2014. Guided backpropagation, a cleaner-looking saliency map.</span></li>
+<li><a href="https://arxiv.org/abs/1810.03292">Sanity Checks for Saliency Maps</a><span>Adebayo et al., 2018. Some convincing pictures barely depend on what the network learned. Read it before trusting any of them.</span></li>
+</ul>
+<p>More detail on these methods is in <a href="../VISUALIZING_WHAT_THE_CNN_SEES.md">VISUALIZING_WHAT_THE_CNN_SEES.md</a>.</p>
+</section>
+
+<section id="testing">
+<h2>Trusting a score</h2>
+<p>The same training run with a different random seed can end very differently, so a single good result proves little.</p>
+<div class="here"><p><strong>In this project:</strong> most comparisons use three runs each, scored over the same 100 episodes without bonus rewards. <code>results.py</code> also compares each agent with players that do nothing, hold one button or press at random. One early agent scored exactly the same as holding down fire.</p></div>
+<h3>Read</h3>
+<ul class="read">
+<li><a href="https://stable-baselines3.readthedocs.io/en/master/guide/rl_tips.html">Reinforcement Learning Tips and Tricks</a><span>Practical advice from the makers of the training library we use.</span></li>
+<li><a href="https://arxiv.org/abs/1709.06560">Deep Reinforcement Learning that Matters</a><span>Henderson et al., 2017. How seeds and small choices can change the conclusion.</span></li>
+</ul>
+</section>
+
+<section id="planner">
+<h2>Next: a planner</h2>
+<p>A language model is too slow to press the buttons, but it could set a goal every second or two, such as "explore" or "find health", while the small network does the playing. So far only the recording part exists: <code>watch.py --record</code>.</p>
+<h3>Read</h3>
+<ul class="read">
+<li><a href="https://arxiv.org/abs/2305.16291">Voyager</a><span>Wang et al., 2023. A language model that plays Minecraft by writing its own skills.</span></li>
+<li><a href="https://arxiv.org/abs/2404.10179">Scaling Instructable Agents Across Many Simulated Worlds</a><span>DeepMind's SIMA, 2024. One agent that follows written instructions in many 3D games.</span></li>
+</ul>
+</section>
+</main>
+</div>
+<footer><div class="wrap">Scores are from December 2026. The full list of papers the code uses, and where, is in <a href="../README.md">README.md</a> under "Research papers implemented here".</div></footer>
+</body>
+</html>
