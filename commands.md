@@ -92,10 +92,12 @@ python train.py doom_E1M1_stage1
 python train.py doom_E1M1_door
 python train.py doom_E1M1_stage2
 ```
-`doom_E1M1_stage3` starts further back, but training on it made the agents worse, so stop at
-stage 2 for now.
+`doom_E1M1_stage3` and `doom_E1M1_stage4` start further back, but training on them made the
+agents worse, so stop at stage 2 for now.
 
-One agent can also train on 11 levels at once (`defend_the_line` is kept aside to test it on):
+One agent can also play all 11 screen levels. `train` keeps `defend_the_line` aside to test it on
+(`--hold-out ""` trains on all 11) and continues from the saved agent if there is one; give a new
+file with `--model` to start fresh:
 ```powershell
 python all_levels.py train --seed 0
 python all_levels.py score
