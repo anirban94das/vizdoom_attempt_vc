@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How the DOOM agent learns</title>
+<title>What the DOOM agent sees</title>
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#fff,#15110f);--alt:light-dark(#eceeed,#1f1a17);--ink:light-dark(#1b1614,#efe8e4);--soft:light-dark(#5b524e,#b5a9a3);
@@ -16,8 +16,6 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--body);ov
 .in{max-width:1240px;margin:0 auto;padding:0 max(5vw,16px)}
 section{padding:clamp(44px,6vw,84px) 0}
 .alt{background:var(--alt)}
-.tech+.tech{padding-top:0}
-.tech+.tech .two{border-top:1px solid var(--line);padding-top:clamp(44px,6vw,84px)}
 h1,h2,h3,h4{font-family:var(--head);line-height:1.1;margin:0;text-wrap:balance}
 h1{font-size:clamp(2.3rem,5.2vw,3.9rem);font-weight:700;letter-spacing:-.01em}
 h2{font-size:clamp(1.75rem,3.4vw,2.5rem);font-weight:700;margin-bottom:.8rem}
@@ -65,13 +63,12 @@ nav a:hover{color:var(--link)}
 .loop span{display:block;font-size:.95rem;line-height:1.4;margin-top:.25rem}
 
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem clamp(28px,5vw,72px);align-items:start}
-.two>.txt>:first-child,aside>:first-child{margin-top:0}
 .flow{list-style:none;margin:2.5rem 0;padding:0}
 .flow>li{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(20px,4vw,56px);align-items:center;padding:2rem 0;border-top:2px solid var(--ink);position:relative}
 .flow>li+li::before{content:"";position:absolute;top:-1px;left:50%;border:14px solid transparent;border-top-color:var(--ink);transform:translateX(-50%)}
 .flow h3{margin-top:0}
 .size{font:600 .95rem var(--mono);color:var(--acid);margin:.2rem 0}
-.pic>img{width:100%;max-width:400px;background:#000;padding:4px;margin-inline:auto}
+.pic>img{width:100%;max-width:330px;background:#000;padding:4px;margin-inline:auto}
 .pic .bars{max-width:520px;margin-inline:auto}
 .four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .four img{width:100%}
@@ -79,39 +76,49 @@ nav a:hover{color:var(--link)}
 .wire span{font:600 1rem var(--head);background:var(--ink);color:var(--bg);padding:.7rem 1rem;text-align:center;width:100%}
 .wire span:nth-child(2){width:78%;margin-block:6px}
 .wire span:nth-child(3){width:34%;min-width:8.5rem;background:var(--blood);color:#fff}
-.why{padding-left:1.1rem;margin:.5rem 0}
-.why li{margin:.6rem 0}
-.steps{padding-left:1.3rem}
-.steps li{margin:.6rem 0;padding-left:.2rem}
-.steps li::marker,.path li::marker{font-weight:700;color:var(--link)}
-.vars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem clamp(20px,3vw,40px);margin:1rem 0 2rem}
-.vars>div{border-top:4px solid var(--acid);padding-top:.8rem}
-.here{background:var(--tint);padding:.5rem 1.2rem;margin:1.2rem 0}
+.path li::marker{font-weight:700;color:var(--link)}
 
 .read{list-style:none;margin:0;padding:0}
 .read li{padding:.75rem 0;border-top:1px solid var(--line)}
 .read a{font-weight:650}
 .read span{display:block;color:var(--soft);font-size:.97rem;line-height:1.5}
-.wide{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 2rem}
-.txt figure{margin:1.5rem 0}
-.txt figure img{width:100%;background:#fff}
 .path{padding-left:1.4rem;max-width:72ch}
 .path li{margin:.8rem 0;padding-left:.3rem}
 
-article{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);padding:2.2rem 0;border-top:2px solid var(--ink);margin-top:1.2rem}
-.pics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}
-.pics img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000}
-.pics .px{object-fit:contain}
-.pics>p{grid-column:1/-1;margin:.3rem 0 0}
-.what .bars{grid-template-columns:auto minmax(0,1fr);gap:.35rem .7rem;align-items:center}
-.what .bars div{display:contents}
-.what .bars dd{margin:0}
-.what h3{margin:0;font-size:1.6rem}
-.what p{font-size:1rem}
-.what .key{margin:.1rem 0 .6rem;color:var(--soft)}
+article{padding:2rem 0 1rem;border-top:2px solid var(--ink);margin-top:1.6rem}
+article .top{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1rem;margin-bottom:.9rem}
+article h3{margin:0;font-size:1.6rem}
+article .top p{margin:0}
+.pics{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,3fr) minmax(0,4fr);gap:10px;align-items:start}
+.pics img{width:100%}
+.pics .sq img{width:75%}
+.under{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,3fr) minmax(0,3fr);gap:.5rem clamp(20px,3vw,40px);align-items:start;margin-top:.6rem}
+.under .bars{grid-template-columns:auto minmax(0,1fr);gap:.2rem .7rem;align-items:center;margin:.8rem 0 0}
+.under .bars div{display:contents}
+.under .bars dd{margin:0}
+.versus,.test{max-width:860px}
+.versus tbody th,.test tbody th{font-weight:600}
+.test td{width:22%}
+.test i{display:inline-block;height:12px;background:var(--acid);margin-right:.5rem;vertical-align:-1px}
+.zooms{list-style:none;margin:1rem 0 1.5rem;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.6rem clamp(20px,3vw,40px)}
+.zooms li{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.strip{margin:1.2rem 0}
+.strip img{width:100%;background:#fff}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.8rem clamp(28px,5vw,72px);margin-top:1.5rem}
+.cards h3{margin-top:0}
+.cards>div{border-top:1px solid var(--line);padding-top:1.2rem}
+details{margin:.6rem 0}
+summary{cursor:pointer;color:var(--link);font-weight:600}
+summary:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+details .read{margin-top:.6rem}
+.brains{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:1.5rem 0}
+.brains>div{background:var(--ink);color:var(--bg);padding:1.1rem 1.3rem}
+.brains .sw{background:var(--blood);color:#fff}
+.brains h3{margin:0}
+.brains p{margin:.3rem 0 0}
 .score{color:var(--soft)}
 .score b{font:700 2rem/1 var(--head);color:var(--ink);margin-right:.4rem}
-.ears{background:#1b1210;color:#fff;padding:1rem;aspect-ratio:4/3;display:flex;flex-direction:column;align-self:start}
+.ears{background:#1b1210;color:#fff;padding:1rem;aspect-ratio:4/3;width:100%;display:flex;flex-direction:column;align-self:start}
 .ears p{margin:0;max-width:none;display:flex;justify-content:space-around;font-weight:600;font-size:.95rem}
 .ears div{flex:1;display:flex;justify-content:space-around;align-items:end;margin:.5rem 0}
 .ears i{width:26%;background:#a89a94}
@@ -121,16 +128,18 @@ article{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp
 .scroll{overflow-x:auto;margin:1rem 0}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:.5rem 1rem .5rem 0;border-bottom:1px solid var(--line)}
-.num td:last-child{width:45%}
-.num i{display:inline-block;height:12px;background:var(--acid);margin-right:.5rem;max-width:65%;vertical-align:-1px}
 footer{background:var(--blood);color:#fff;padding:2rem 0}
 footer a{color:#fff}
 
 @media(max-width:900px){
-.say,.two,.flow>li,article,.vars,.wide,.loop{grid-template-columns:minmax(0,1fr)}
+.say,.two,.flow>li,.under,.zooms,.cards,.brains,.loop{grid-template-columns:minmax(0,1fr)}
 .hero{grid-template-columns:minmax(0,4fr) minmax(0,3fr)}
 .do{grid-column:1/-1}
 .loop li,.loop li:first-child{clip-path:none;padding:.8rem 1.1rem}
+}
+@media(max-width:600px){
+.pics{grid-template-columns:minmax(0,4fr) minmax(0,3fr)}
+.pics figure:nth-child(3){grid-column:1/-1}
 }
 @media(max-width:480px){
 body{font-size:16px}
@@ -144,251 +153,164 @@ body{font-size:16px}
 </head>
 <body>
 <header><div class="in">
-<div class="say"><h1>How the DOOM agent learns</h1>
-<p>A small neural network plays DOOM from the screen alone. This guide shows what it sees, how it's built, how it learns and how it does on every level, with the best things to read about each idea.</p></div>
+<div class="say"><h1>What the DOOM agent sees</h1>
+<p>A small neural network plays DOOM from the screen alone. But its screen isn't your screen.</p></div>
 <div class="hero">
 <figure><img src="guide/defend_the_center.jpg" alt="A pink demon in front of the player&#x27;s gun" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
 <figure><img src="guide/inside_input4.png" alt="The same moment in small grey dots" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure>
 <div class="do"><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:98.7%"></i><b>99%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.7%"></i><b>1%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div><div><dt>TURN_RIGHT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl><p>What it does</p></div>
 </div></div></header>
-<nav aria-label="Chapters"><div><a href="#what">What is going on</a><a href="#network">The network</a><a href="#ppo">How it learns</a><a href="#levels">Every level</a><a href="#stable">Keeping it trying</a><a href="#rewards">Rewards</a><a href="#extra">Extra inputs</a><a href="#memory">Memory</a><a href="#copying">Copying a person</a><a href="#backwards">Learning backwards</a><a href="#many">One agent, many levels</a><a href="#inside">Looking inside</a><a href="#testing">Trusting a score</a><a href="#planner">A planner</a><a href="#start">Where to start reading</a></div></nav>
+<nav aria-label="Chapters"><div><a href="#seeing">You and it</a><a href="#levels">Every level</a><a href="#network">Dots to button</a><a href="#neurons">Kill neurons</a><a href="#fooling">Fooling it</a><a href="#learning">How it learns</a><a href="#helped">What helped</a><a href="#next">A second brain</a><a href="#start">Read</a></div></nav>
 <main>
-<section id="what"><div class="in">
-<h2>What is going on here</h2>
-<p class="lead">Nobody tells the agent how to play. It gets pictures, presses buttons and receives points. From that alone it has to work out what a monster is, that shooting one is good, and how to aim.</p>
-<ol class="loop">
-<li><b>See</b><span>The last four screens, small and grey</span></li>
-<li><b>Choose</b><span>The network gives every button a chance</span></li>
-<li><b>Press</b><span>One button, held for four ticks of the game</span></li>
-<li><b>Get paid</b><span>Points for a kill, a medkit or staying alive</span></li>
-<li><b>Adjust</b><span>Make what worked a little more likely</span></li>
-</ol>
-<div class="two"><p>The first four steps repeat about nine times a second. The fifth happens after every 1,536 choices. A new agent presses buttons more or less at random and looks hopeless. After 100,000 to 600,000 choices, depending on the level, the saved agents play far better than chance.</p>
-<p>Every level has its own agent, and nearly all of them start from nothing. The one that gathers medkits has never seen a gun. The design of the network stays nearly the same each time. What differs is which buttons it has and what it's paid for.</p></div>
+<section id="seeing"><div class="in">
+<h2>Your screen and its screen</h2>
+<p class="lead">You and the agent play the same game at the same moment. You get a colour picture. It gets 7,056 grey dots.</p>
+<div class="scroll"><table class="versus"><thead><tr><td></td><th>You</th><th>The agent</th></tr></thead><tbody>
+<tr><th>Picture</th><td>640 × 480, in colour</td><td>84 × 84, in grey, squashed to a square</td></tr>
+<tr><th>New picture</th><td>35 times a second</td><td>About 9 times a second</td></tr>
+<tr><th>Remembers</th><td>The whole game</td><td>The last 4 pictures, a third of a second</td></tr>
+<tr><th>Hears</th><td>Everything</td><td>Nothing, except on <code>basic_audio</code></td></tr>
+<tr><th>Knows the goal</th><td>Yes</td><td>No. It only got points while training</td></tr>
+</tbody></table></div>
+<h3>The same spot, up close</h3>
+<ul class="zooms">
+<li><figure><img src="guide/predict_position_zoom_you.png" alt="A blue and brown monster in front of grey machines" width="480" height="360" loading="lazy" class="px"><figcaption>A monster across the room</figcaption></figure><figure><img src="guide/predict_position_zoom_it.png" alt="The same spot in the agent&#x27;s picture" width="480" height="360" loading="lazy" class="px"><figcaption>About 4 by 7 dots. It's nearly gone</figcaption></figure></li>
+<li><figure><img src="guide/take_cover_zoom_you.png" alt="A yellow fireball next to a horned monster" width="480" height="360" loading="lazy" class="px"><figcaption>A fireball and its thrower</figcaption></figure><figure><img src="guide/take_cover_zoom_it.png" alt="The same spot in the agent&#x27;s picture" width="480" height="360" loading="lazy" class="px"><figcaption>The fireball stands out, the thrower is a few dark dots</figcaption></figure></li>
+<li><figure><img src="guide/my_way_home_zoom_you.png" alt="Green armor at the end of a passage" width="480" height="360" loading="lazy" class="px"><figcaption>The green armor</figcaption></figure><figure><img src="guide/my_way_home_zoom_it.png" alt="The same spot in the agent&#x27;s picture" width="480" height="360" loading="lazy" class="px"><figcaption>About 4 by 5 dots, and no green</figcaption></figure></li>
+<li><figure><img src="guide/health_gathering_zoom_you.png" alt="A medkit with a white cross on green acid" width="480" height="360" loading="lazy" class="px"><figcaption>A medkit</figcaption></figure><figure><img src="guide/health_gathering_zoom_it.png" alt="The same spot in the agent&#x27;s picture" width="480" height="360" loading="lazy" class="px"><figcaption>Up close, the shape survives</figcaption></figure></li>
+</ul>
+<p>Small on purpose: fewer dots make a smaller, faster network. The price is that far-away things vanish.</p>
 </div></section>
-<section id="network" class="alt"><div class="in">
-<h2>How the network is designed</h2>
-<p class="lead">Pictures go in at the top and one button comes out at the bottom. On the way, the pictures get smaller and their meaning gets richer. Below is one real moment from <code>defend_the_center</code>, followed through the saved agent.</p>
+<section id="levels" class="alt"><div class="in">
+<h2>Every level, through both pairs of eyes</h2>
+<p class="lead">In the last picture we covered one small square at a time and asked the agent again. <b class="r">Red</b>: hiding this spot makes its choice less likely. <b class="b">Blue</b>: more likely. The bars are the chances it gives its top buttons.</p>
+<p>Scores are averages over 100 rounds. Compare a score only with the one beside it.</p>
+<article id="level-basic">
+<div class="top"><h3>Basic</h3><p>Step sideways until the monster is in front of the gun, then fire.</p></div>
+<div class="pics"><figure><img src="guide/basic.jpg" alt="A monster on the right of a brick room" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/basic_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure><img src="guide/basic_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What its choice depends on</figcaption></figure></div>
+<div class="under"><p>You see a monster. The agent gets a dark smudge of about 7 by 11 dots, and steps right towards it. Cover the empty wall on the left and it goes left instead, as if the test square were a monster.</p><p class="score"><b>87.8</b> random play: -59.8</p><dl class="bars"><div class=top><dt>MOVE_RIGHT</dt><dd><i style="width:99.0%"></i><b>99%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div><div><dt>ATTACK</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
+</article>
+<article id="level-simpler_basic">
+<div class="top"><h3>Simpler Basic</h3><p>The same job in a brighter room.</p></div>
+<div class="pics"><figure><img src="guide/simpler_basic.jpg" alt="A monster left of center in a metal room" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/simpler_basic_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure><img src="guide/simpler_basic_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What its choice depends on</figcaption></figure></div>
+<div class="under"><p>The clearest map of all: only the monster matters.</p><p class="score"><b>88.2</b> random play: -59.8</p><dl class="bars"><div class=top><dt>MOVE_LEFT</dt><dd><i style="width:100.0%"></i><b>100%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div><div><dt>ATTACK</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
+</article>
+<article id="level-rocket_basic">
+<div class="top"><h3>Rocket Basic</h3><p>The same job with a slow rocket, so it has to line up properly.</p></div>
+<div class="pics"><figure><img src="guide/rocket_basic.jpg" alt="A rocket launcher firing at a monster" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/rocket_basic_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure><img src="guide/rocket_basic_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What its choice depends on</figcaption></figure></div>
+<div class="under"><p>It has just fired. Hide the monster, and it stops firing and steps left.</p><p class="score"><b>69.5</b> random play: -135.4</p><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:83.7%"></i><b>84%</b></dd></div><div><dt>MOVE_LEFT</dt><dd><i style="width:7.3%"></i><b>7%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:6.3%"></i><b>6%</b></dd></div></dl></div>
+</article>
+<article id="level-basic_audio">
+<div class="top"><h3>Basic Audio</h3><p>The same job, but the monster is never drawn.</p></div>
+<div class="pics"><figure><img src="guide/basic_audio.jpg" alt="An empty-looking brick room: the monster is there but isn&#x27;t drawn" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/basic_audio_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure><div class="ears" role="img" aria-label="Sound: left ear 0.220, right ear 0.232"><div><i style="height:50%"></i><i class="top" style="height:81%"></i></div><p><span>Left 0.220</span><span>Right 0.232</span></p><small>Bars start at 0.2</small></div><figcaption>What it hears</figcaption></figure></div>
+<div class="under"><p>Nothing to see, for you or for the agent. It listens: in 19 test moments it always moved towards the louder ear. Blanking the picture never changed its choice, muting the sound changed 12 of 19.</p><p class="score"><b>82.5</b> random play: -59.8</p><dl class="bars"><div class=top><dt>MOVE_RIGHT</dt><dd><i style="width:99.3%"></i><b>99%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.6%"></i><b>1%</b></dd></div><div><dt>ATTACK</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
+</article>
+<article id="level-deadly_corridor">
+<div class="top"><h3>Deadly Corridor</h3><p>Get past six armed enemies to the armor at the end.</p></div>
+<div class="pics"><figure><img src="guide/deadly_corridor.jpg" alt="Two soldiers in a dark stone corridor" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/deadly_corridor_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure><img src="guide/deadly_corridor_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What its choice depends on</figcaption></figure></div>
+<div class="under"><p>Two soldiers, and it fires. The red is beside them, because this agent takes the grey test square for an enemy and turns to it.</p><p class="score"><b>2231</b> only running forward: 1007</p><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:99.0%"></i><b>99%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div><div><dt>MOVE_FORWARD</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
+</article>
+<article id="level-defend_the_center">
+<div class="top"><h3>Defend the Center</h3><p>Stand still, turn, and shoot whatever comes closer.</p></div>
+<div class="pics"><figure><img src="guide/defend_the_center.jpg" alt="A pink demon right in front of the gun" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/defend_the_center_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure><img src="guide/defend_the_center_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What its choice depends on</figcaption></figure></div>
+<div class="under"><p>Hide the demon's head, and its chance of firing drops from 99% to 4%.</p><p class="score"><b>8.4</b> only firing: 0.2</p><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:98.7%"></i><b>99%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.7%"></i><b>1%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
+</article>
+<article id="level-defend_the_line">
+<div class="top"><h3>Defend the Line</h3><p>Hold off fireball throwers and biting demons.</p></div>
+<div class="pics"><figure><img src="guide/defend_the_line.jpg" alt="A demon and fireball throwers along a far wall" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/defend_the_line_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure><img src="guide/defend_the_line_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What its choice depends on</figcaption></figure></div>
+<div class="under"><p>The throwers at the back are 3 dots wide. No single spot decides: whatever you hide, it keeps firing.</p><p class="score"><b>19.6</b> only firing: 10.5</p><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:88.0%"></i><b>88%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:7.9%"></i><b>8%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:3.2%"></i><b>3%</b></dd></div></dl></div>
+</article>
+<article id="level-health_gathering">
+<div class="top"><h3>Health Gathering</h3><p>The floor is acid. Keep finding medkits.</p></div>
+<div class="pics"><figure><img src="guide/health_gathering.jpg" alt="Medkits on a green acid floor" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/health_gathering_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure><img src="guide/health_gathering_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What its choice depends on</figcaption></figure></div>
+<div class="under"><p>The green that tells you this is acid, and this is a medkit, is gone. It still walks to the medkit. The strongest spot is empty sky, and we don't know why.</p><p class="score"><b>2082</b> standing still: 284</p><dl class="bars"><div class=top><dt>MOVE_FORWARD</dt><dd><i style="width:98.7%"></i><b>99%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:1.1%"></i><b>1%</b></dd></div><div><dt>TURN_RIGHT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
+</article>
+<article id="level-health_gathering_supreme">
+<div class="top"><h3>Health Gathering Supreme</h3><p>The same acid floor, in a maze.</p></div>
+<div class="pics"><figure><img src="guide/health_gathering_supreme.jpg" alt="A medkit on the left in a stone maze" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/health_gathering_supreme_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure><img src="guide/health_gathering_supreme_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What its choice depends on</figcaption></figure></div>
+<div class="under"><p>It turns left to the medkit. Part of the red is the test itself: this agent steers towards the grey square.</p><p class="score"><b>1565</b> only walking forward: 313</p><dl class="bars"><div class=top><dt>TURN_LEFT</dt><dd><i style="width:85.7%"></i><b>86%</b></dd></div><div><dt>MOVE_FORWARD</dt><dd><i style="width:13.8%"></i><b>14%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
+</article>
+<article id="level-my_way_home">
+<div class="top"><h3>My Way Home</h3><p>Find the green armor in a small maze.</p></div>
+<div class="pics"><figure><img src="guide/my_way_home.jpg" alt="A passage with the green armor at its end" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/my_way_home_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure><img src="guide/my_way_home_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What its choice depends on</figcaption></figure></div>
+<div class="under"><p>The armor is a few grey dots at the end of the passage. Cover the floor there, and the agent turns right as if the way were blocked.</p><p class="score"><b>0.98</b> random play: about 0</p><dl class="bars"><div class=top><dt>MOVE_FORWARD</dt><dd><i style="width:98.1%"></i><b>98%</b></dd></div><div><dt>TURN_RIGHT</dt><dd><i style="width:1.7%"></i><b>2%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
+</article>
+<article id="level-predict_position">
+<div class="top"><h3>Predict Position</h3><p>Aim the rocket at where the monster will be.</p></div>
+<div class="pics"><figure><img src="guide/predict_position.jpg" alt="A rocket launcher and a small monster far away" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/predict_position_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure class="sq"><img src="guide/predict_position_marks.png" alt="Black picture with one white shape where the monster is" width="336" height="336" loading="lazy" class="px"><figcaption>Its extra picture</figcaption></figure></div>
+<div class="under"><p>Can you find the monster in its grey picture? This agent gets help: an extra picture where the monster is white.</p><p class="score"><b>0.79</b> random play: 0.04</p><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:73.7%"></i><b>74%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:14.1%"></i><b>14%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:11.8%"></i><b>12%</b></dd></div></dl></div>
+</article>
+<article id="level-take_cover">
+<div class="top"><h3>Take Cover</h3><p>No weapon. Dodge the fireballs.</p></div>
+<div class="pics"><figure><img src="guide/take_cover.jpg" alt="A fireball on the left, monsters along the far wall" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/take_cover_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure><img src="guide/take_cover_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What its choice depends on</figcaption></figure></div>
+<div class="under"><p>The fireball on the left stays bright in grey, so it's easy to see. The agent steps right.</p><p class="score"><b>1174</b> random play: 325</p><dl class="bars"><div class=top><dt>MOVE_RIGHT</dt><dd><i style="width:87.9%"></i><b>88%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:9.8%"></i><b>10%</b></dd></div><div><dt>MOVE_LEFT</dt><dd><i style="width:2.3%"></i><b>2%</b></dd></div></dl></div>
+</article>
+<article id="level-doom_E1M1">
+<div class="top"><h3>Doom, first level</h3><p>A whole level, with doors, monsters and an exit.</p></div>
+<div class="pics"><figure><img src="guide/doom_E1M1.jpg" alt="The first room of the level" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/doom_E1M1_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure><figure><img src="guide/doom_E1M1_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What its choice depends on</figcaption></figure></div>
+<div class="under"><p>Trained for only 50,000 steps. No button gets more than 12% and nothing you hide matters: this is a network that hasn't learned yet.</p><p class="score">Not measured yet</p><dl class="bars"><div class=top><dt>MOVE_BACKWARD</dt><dd><i style="width:11.8%"></i><b>12%</b></dd></div><div><dt>MOVE_RIGHT</dt><dd><i style="width:10.7%"></i><b>11%</b></dd></div><div><dt>MOVE_FORWARD</dt><dd><i style="width:9.9%"></i><b>10%</b></dd></div></dl></div>
+</article>
+<article id="level-doom_MAP01">
+<div class="top"><h3>Doom II, first level</h3><p>Another whole level.</p></div>
+<div class="pics"><figure><img src="guide/doom_MAP01.jpg" alt="The first view of the level" width="640" height="480" loading="lazy"><figcaption>What you see</figcaption></figure>
+<figure><img src="guide/doom_MAP01_sees.png" alt="The same moment as the agent gets it: small, square and grey" width="336" height="336" loading="lazy" class="px"><figcaption>What it sees</figcaption></figure></div>
+<div class="under"><p>Nobody is playing here. This is what an agent would get.</p><p class="score">No agent yet</p></div>
+</article>
+</div></section>
+<section id="network"><div class="in">
+<h2>From dots to a button</h2>
+<p class="lead">One real moment from <code>defend_the_center</code>, followed through the saved agent. The further down, the less it looks like a picture.</p>
 <ol class="flow">
-<li><div><h3>The input: the last four pictures</h3><p class="size">4 pictures of 84 × 84 dots</p><p>The game's screen is turned grey and shrunk to 84 by 84 dots. The agent gets the newest picture and the three before it, about a third of a second in all.</p><p>One picture can't show movement, but four can: here a demon slides from the left edge to the middle as the agent turns towards it. The first two also show the flash of its last shot.</p></div><div class="pic"><div class="four"><img src="guide/inside_input1.png" alt="Input picture 1 of 4" width="336" height="336" loading="lazy" class="px"><img src="guide/inside_input2.png" alt="Input picture 2 of 4" width="336" height="336" loading="lazy" class="px"><img src="guide/inside_input3.png" alt="Input picture 3 of 4" width="336" height="336" loading="lazy" class="px"><img src="guide/inside_input4.png" alt="Input picture 4 of 4" width="336" height="336" loading="lazy" class="px"></div><p class="cap">Oldest on the left, newest on the right</p></div></li>
-
-<li><div><h3>Layer 1: edges and bright spots</h3><p class="size">32 detectors → 32 maps of 20 × 20</p><p>A detector is a small grid of numbers, 8 by 8 dots. It slides over the picture in steps of 4 and answers one question everywhere: how much does this spot look like my pattern? Its answers form a new little picture, a map.</p><p>There are 32 detectors, so 32 maps. You can still make out the gun, the demon and the edge of the sky. Bright means a strong answer.</p></div><div class="pic"><img src="guide/inside_layer1.png" alt="Everything layer 1 puts out for this moment, one small map per detector" width="668" height="332" loading="lazy" class="px"></div></li>
-
-<li><div><h3>Layer 2: combinations</h3><p class="size">64 detectors → 64 maps of 9 × 9</p><p>These detectors don't look at the screen but at the 32 maps above, all at once. So they can react to combinations, such as a bright edge next to a dark one. Each answer now covers 20 by 20 dots of the screen.</p></div><div class="pic"><img src="guide/inside_layer2.png" alt="Everything layer 2 puts out for this moment, one small map per detector" width="668" height="668" loading="lazy" class="px"></div></li>
-
-<li><div><h3>Layer 3: larger shapes</h3><p class="size">64 detectors → 64 maps of 7 × 7</p><p>The same again. Each answer covers 36 by 36 dots, almost half the width of the screen, so a whole monster fits in. To us the maps look like noise. They're no longer pictures but a code that only the next layer has to understand.</p><p>A map that stays black belongs to a detector that found nothing at this moment.</p></div><div class="pic"><img src="guide/inside_layer3.png" alt="Everything layer 3 puts out for this moment, one small map per detector" width="668" height="668" loading="lazy" class="px"></div></li>
-
-<li><div><h3>The summary: 512 numbers</h3><p class="size">3,136 numbers → 512 numbers</p><p>All 64 small maps are laid out in one long row of 3,136 numbers. Every one of them is connected to each of 512 new numbers. This is where “something on the left” and “something in the middle” come together into one view of the situation.</p></div><div class="pic"><div class="wire"><span>64 maps of 7 × 7</span><span>3,136 numbers</span><span>512 numbers</span></div></div></li>
-
-<li><div><h3>Two answers</h3><p class="size">512 numbers → a chance for each button, and one score</p><p><strong>Which button?</strong> One chance per button. While training, the agent picks at random by these chances, so it keeps trying things. When we score it, it takes the highest.</p><p><strong>How well is this going?</strong> One number: the reward it expects from here on. Playing doesn't need it, but training does, as the next chapter explains.</p></div><div class="pic"><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:98.7%"></i><b>99%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.7%"></i><b>1%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div><div><dt>TURN_RIGHT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div></li>
-
+<li><div><h3>What goes in</h3><p class="size">4 pictures of 84 × 84 dots</p><p>One picture can't show movement, but four can: the demon slides to the middle as the agent turns.</p></div><div class="pic"><div class="four"><img src="guide/inside_input1.png" alt="Input picture 1 of 4" width="336" height="336" loading="lazy" class="px"><img src="guide/inside_input2.png" alt="Input picture 2 of 4" width="336" height="336" loading="lazy" class="px"><img src="guide/inside_input3.png" alt="Input picture 3 of 4" width="336" height="336" loading="lazy" class="px"><img src="guide/inside_input4.png" alt="Input picture 4 of 4" width="336" height="336" loading="lazy" class="px"></div><p class="cap">Oldest on the left, newest on the right</p></div></li>
+<li><div><h3>Layer 1: edges and bright spots</h3><p class="size">32 maps of 20 × 20</p><p>Each detector slides an 8 by 8 pattern over the picture and marks where it fits. You can still make out the gun and the demon.</p></div><div class="pic"><img src="guide/inside_layer1.png" alt="Everything layer 1 puts out for this moment, one small map per detector" width="668" height="332" loading="lazy" class="px"></div></li>
+<li><div><h3>Layer 2: combinations</h3><p class="size">64 maps of 9 × 9</p><p>Looks at the maps above, not at the screen. Each answer covers 20 by 20 dots.</p></div><div class="pic"><img src="guide/inside_layer2.png" alt="Everything layer 2 puts out for this moment, one small map per detector" width="668" height="668" loading="lazy" class="px"></div></li>
+<li><div><h3>Layer 3: larger shapes</h3><p class="size">64 maps of 7 × 7</p><p>Each answer covers 36 by 36 dots, enough for a whole monster. To us it's noise. To the next layer it's a code.</p></div><div class="pic"><img src="guide/inside_layer3.png" alt="Everything layer 3 puts out for this moment, one small map per detector" width="668" height="668" loading="lazy" class="px"></div></li>
+<li><div><h3>The summary</h3><p class="size">512 numbers</p><p>Everything comes together here: what is where, and what that means. These 512 are the neurons in the next chapter.</p></div><div class="pic"><div class="wire"><span>64 maps of 7 × 7</span><span>3,136 numbers</span><span>512 numbers</span></div></div></li>
+<li><div><h3>The answer</h3><p class="size">One chance per button</p><p>It presses the highest one. A second output guesses how well things are going, which only training uses.</p></div><div class="pic"><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:98.7%"></i><b>99%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.7%"></i><b>1%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div><div><dt>TURN_RIGHT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div></li>
 </ol>
-<div class="two"><div class="txt">
-<h3>Where the 1.7 million numbers are</h3>
-<p>Everything the network knows is in these numbers, called weights. They start out random, and training changes nothing else.</p>
-<div class="scroll"><table class="num"><thead><tr><th>Part</th><th>Weights</th><th>Share</th></tr></thead><tbody>
-<tr><td>Layer 1</td><td>8,224</td><td><i style="width:.5%"></i>0.5%</td></tr>
-<tr><td>Layer 2</td><td>32,832</td><td><i style="width:1.9%"></i>1.9%</td></tr>
-<tr><td>Layer 3</td><td>36,928</td><td><i style="width:2.2%"></i>2.2%</td></tr>
-<tr><td>Summary</td><td>1,606,144</td><td><i style="width:65%"></i>95.2%</td></tr>
-<tr><td>Two answers</td><td>2,565</td><td><i style="width:.2%"></i>0.2%</td></tr>
-<tr><th>Total</th><th>1,686,693</th><th></th></tr></tbody></table></div>
-<p>The three seeing layers are tiny because a detector uses the same numbers wherever it looks. What it learns about a demon on the left also works on the right.</p>
-</div><div class="txt">
-<h3>Why it's built this way</h3>
-<ul class="why">
-<li><strong>Small on purpose.</strong> The agent chooses about nine times a second of game time, and training plays twelve games at once. Running the games takes longer than running the network.</li>
-<li><strong>Steps of 4, then 2, then 1.</strong> Big steps early on shrink the picture quickly and keep the work small. Small steps later on keep the detail that's left.</li>
-<li><strong>Positions are kept.</strong> Many picture networks blur where exactly something was. Here that would hurt: aiming is all about where.</li>
-<li><strong>One network, two answers.</strong> Both answers use the same eyes, so what one of them learns to see can help the other. It can also backfire: on <code>health_gathering</code>, with unscaled rewards, the score pulled on the shared layers tens of thousands of times harder than the buttons did. Scaling the rewards brought that down to 11 to 21 times.</li>
-<li><strong>A negative answer becomes zero.</strong> This happens after every layer and is called ReLU. Without a bend like that, all the layers together could do no more than a single one.</li>
-</ul></div></div>
-<h3>The same network with more to go on</h3>
-<div class="vars">
-<div><h4>With extra inputs</h4><p>Each of the four moments brings a second picture that marks monsters and pickups, so layer 1 gets 8 pictures. The summary has 256 numbers, joined by health, armor, ammo and weapon, then two small layers of 64.</p><p class="size">937,445 weights</p></div>
-<div><h4>With sound</h4><p>Only one picture, plus the raw sound of the last step: 10,080 numbers for both ears. The sound skips the seeing layers and joins at the summary.</p><p class="size">2,206,693 weights</p></div>
-<div><h4>With a memory</h4><p>The 512 numbers go through an LSTM, which carries its memory from step to step and hands on 256 numbers. The buttons and the score each have their own.</p><p class="size">3,262,373 weights</p></div>
-</div>
-<h3>Read</h3>
-<ul class="read wide">
+<p>In all, 1,686,693 adjustable numbers, 95% of them between layer 3 and the summary. Some agents get more to go on: <strong>extra inputs</strong> (a picture that marks monsters, plus health and ammo), <strong>sound</strong>, or a <strong>memory</strong>.</p>
+<details><summary>3 things to read</summary>
+<ul class="read">
 <li><a href="https://doi.org/10.1038/nature14236">Human-level control through deep reinforcement learning</a><span>Mnih et al., 2015. Where the network and the four-picture input come from. We don't use its learning method, DQN.</span></li>
 <li><a href="https://arxiv.org/abs/1605.02097">ViZDoom: A Doom-based AI Research Platform</a><span>Kempka et al., 2016. The software that lets a program play DOOM.</span></li>
 <li><a href="https://cs231n.github.io/convolutional-networks/">Convolutional networks</a><span>Stanford's CS231n course. The same ideas, with moving diagrams and all the arithmetic.</span></li>
 </ul>
+</details>
 </div></section>
-<section id="ppo"><div class="in">
-<div class="two"><div class="txt"><h2>How it learns: one round of training</h2>
-<p>The agent plays, sees which choices led to more reward than it expected, and makes those a little more likely. The danger is changing too much at once, because one bad update can wreck everything it knew. <strong>Proximal Policy Optimization</strong> (PPO) limits how far each update can move.</p>
-<ol class="steps">
-<li><strong>Play.</strong> Twelve games run side by side for 128 steps each. That gives 1,536 choices, with what the agent saw and what it was paid.</li>
-<li><strong>Compare.</strong> For each choice: did things go better or worse than the network's own score said? What counts is better than expected, not simply good.</li>
-<li><strong>Adjust.</strong> Go through all the choices four times, 256 at a time, and nudge the weights. A choice earns no further push once it has become 10% more likely than it was, or 10% less likely if it turned out badly.</li>
-<li><strong>Throw it all away and play again.</strong> The agent has changed, so its old games no longer show how it plays now.</li>
-</ol>
-<p>A run of 300,000 choices is about 195 such rounds, or nine and a half hours of play squeezed into minutes.</p>
-<p>Later rewards count a little less: 1% less for every step they're away. A reward 11 seconds in the future is worth about a third of one right now. That's one reason why a level's far-away exit is so hard to learn from.</p>
-<div class="here"><p><strong>In this project:</strong> an early run on <code>basic</code> still collapsed into pressing one button, so training now also cuts an update short when it moves too far (<code>--target-kl</code>).</p></div>
-</div><aside><h3>Read</h3>
-<ul class="read">
-<li><a href="https://lilianweng.github.io/posts/2018-04-08-policy-gradient/">Policy Gradient Algorithms</a><span>Lilian Weng. The family PPO belongs to, and how each method led to the next.</span></li>
-<li><a href="https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/">The 37 Implementation Details of PPO</a><span>Small choices that decide whether PPO works. The best match for reading our <code>train_common.py</code>.</span></li>
-<li><a href="https://arxiv.org/abs/1707.06347">Proximal Policy Optimization Algorithms</a><span>Schulman et al., 2017. The original paper. Our settings are based on its Atari experiments.</span></li>
-<li><a href="https://arxiv.org/abs/1506.02438">Generalized Advantage Estimation</a><span>Schulman et al., 2015. How PPO judges whether an action turned out better than expected.</span></li>
-<li><a href="https://arxiv.org/abs/1712.00378">Time Limits in Reinforcement Learning</a><span>Pardo et al., 2018. Why running out of time must not be treated like dying. We had this bug.</span></li>
-</ul></aside></div>
-</div></section>
-<section id="levels" class="alt"><div class="in">
-<h2>Every level, and what its agent was thinking</h2>
-<p class="lead">On the left is the game at one moment, reached by the saved agent itself. On the right is the same moment with a test: we cover one small square at a time and ask the agent again. <b class="r">Red</b> means that hiding the spot makes its choice less likely, and <b class="b">blue</b> more likely. The bars show its favourite buttons.</p>
-<p class="lead">Scores are averages over 100 rounds. Every level counts differently, so compare a score only with the one beside it.</p>
-<article id="level-basic">
-<div class="pics"><figure><img src="guide/basic.jpg" alt="A monster on the right of a brick room" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><figure><img src="guide/basic_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What the choice depends on</figcaption></figure><p>The monster is on the right, so the agent steps right. Hiding the monster lowers that choice. So does covering the empty wall on the left: the agent then goes left instead, as if the grey test square were a monster.</p></div>
-<div class="what"><h3>Basic</h3><p class="key"><code>basic</code></p><p>One monster stands somewhere along the far wall. Step sideways until it's in front of the gun, then fire.</p><p class="score"><b>87.8</b> random play: -59.8</p><dl class="bars"><div class=top><dt>MOVE_RIGHT</dt><dd><i style="width:99.0%"></i><b>99%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div><div><dt>ATTACK</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
-</article>
-<article id="level-simpler_basic">
-<div class="pics"><figure><img src="guide/simpler_basic.jpg" alt="A monster left of center in a metal room" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><figure><img src="guide/simpler_basic_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What the choice depends on</figcaption></figure><p>The clearest map of all. The only spot that shows any effect is the monster itself.</p></div>
-<div class="what"><h3>Simpler Basic</h3><p class="key"><code>simpler_basic</code></p><p>The same job in a brighter room. It's the quick check that training works at all.</p><p class="score"><b>88.2</b> random play: -59.8</p><dl class="bars"><div class=top><dt>MOVE_LEFT</dt><dd><i style="width:100.0%"></i><b>100%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div><div><dt>ATTACK</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
-</article>
-<article id="level-rocket_basic">
-<div class="pics"><figure><img src="guide/rocket_basic.jpg" alt="A rocket launcher firing at a monster" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><figure><img src="guide/rocket_basic_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What the choice depends on</figcaption></figure><p>It has just fired. The red spot sits on the monster. Hide it, and the agent stops firing and steps left.</p></div>
-<div class="what"><h3>Rocket Basic</h3><p class="key"><code>rocket_basic</code></p><p>The same job with a rocket launcher. The rocket is slow and nothing helps with aiming, so the agent has to line up properly.</p><p class="score"><b>69.5</b> random play: -135.4</p><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:83.7%"></i><b>84%</b></dd></div><div><dt>MOVE_LEFT</dt><dd><i style="width:7.3%"></i><b>7%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:6.3%"></i><b>6%</b></dd></div></dl></div>
-</article>
-<article id="level-basic_audio">
-<div class="pics"><figure><img src="guide/basic_audio.jpg" alt="An empty-looking brick room: the monster is there but isn&#x27;t drawn" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><div class="ears" role="img" aria-label="Sound: left ear 0.220, right ear 0.232"><p>Loudness in each ear</p><div><i style="height:50%"></i><i class="top" style="height:81%"></i></div><p><span>Left 0.220</span><span>Right 0.232</span></p><small>The bars start at 0.2, because the difference is tiny.</small></div><p>The monster is on the right, and its sound is slightly louder in the right ear. In 19 moments we tested, the agent always moved towards the louder ear. Blanking the picture never changed its choice; muting the sound changed 12 of 19.</p></div>
-<div class="what"><h3>Basic Audio</h3><p class="key"><code>basic_audio</code></p><p>The same job, but the monster is never drawn. The agent gets one picture and the sound in both ears.</p><p class="score"><b>82.5</b> random play: -59.8</p><dl class="bars"><div class=top><dt>MOVE_RIGHT</dt><dd><i style="width:99.3%"></i><b>99%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.6%"></i><b>1%</b></dd></div><div><dt>ATTACK</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
-</article>
-<article id="level-deadly_corridor">
-<div class="pics"><figure><img src="guide/deadly_corridor.jpg" alt="Two soldiers in a dark stone corridor" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><figure><img src="guide/deadly_corridor_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What the choice depends on</figcaption></figure><p>Two enemies, and it fires. The red areas are beside the enemies rather than on them, because this agent takes the grey test square for an enemy and turns to face it.</p></div>
-<div class="what"><h3>Deadly Corridor</h3><p class="key"><code>deadly_corridor</code></p><p>Run down a corridor past six armed enemies to the armor at the end. The game pays for distance, so we added pay for hits and kills.</p><p class="score"><b>2231</b> only running forward: 1007</p><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:99.0%"></i><b>99%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div><div><dt>MOVE_FORWARD</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
-</article>
-<article id="level-defend_the_center">
-<div class="pics"><figure><img src="guide/defend_the_center.jpg" alt="A pink demon right in front of the gun" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><figure><img src="guide/defend_the_center_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What the choice depends on</figcaption></figure><p>The demon has reached the middle of the screen, and the agent is 99% sure it should fire. Hide the demon's head, and that drops to 4%: it turns left instead. The chapter on the network follows this exact moment.</p></div>
-<div class="what"><h3>Defend the Center</h3><p class="key"><code>defend_the_center</code></p><p>Stand in the middle of a round room and turn to shoot whatever comes closer.</p><p class="score"><b>8.4</b> only firing: 0.2</p><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:98.7%"></i><b>99%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.7%"></i><b>1%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
-</article>
-<article id="level-defend_the_line">
-<div class="pics"><figure><img src="guide/defend_the_line.jpg" alt="A demon and fireball throwers along a far wall" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><figure><img src="guide/defend_the_line_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What the choice depends on</figcaption></figure><p>The map is pale: no single spot decides this one. Whichever small piece you hide, firing stays its first choice.</p></div>
-<div class="what"><h3>Defend the Line</h3><p class="key"><code>defend_the_line</code></p><p>Enemies line up along the far wall. Some throw fireballs and some walk up to bite. Survive, and shoot as many as you can.</p><p class="score"><b>19.6</b> only firing: 10.5</p><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:88.0%"></i><b>88%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:7.9%"></i><b>8%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:3.2%"></i><b>3%</b></dd></div></dl></div>
-</article>
-<article id="level-health_gathering">
-<div class="pics"><figure><img src="guide/health_gathering.jpg" alt="Medkits on a green acid floor" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><figure><img src="guide/health_gathering_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What the choice depends on</figcaption></figure><p>A medkit straight ahead, and it walks. The strongest spot is just above the wall, where there's nothing but sky. Covering it makes the agent less sure, but it still walks. We don't know why.</p></div>
-<div class="what"><h3>Health Gathering</h3><p class="key"><code>health_gathering</code></p><p>The floor is acid and hurts all the time. Medkits give health back, so keep finding the next one.</p><p class="score"><b>2082</b> standing still: 284</p><dl class="bars"><div class=top><dt>MOVE_FORWARD</dt><dd><i style="width:98.7%"></i><b>99%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:1.1%"></i><b>1%</b></dd></div><div><dt>TURN_RIGHT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
-</article>
-<article id="level-health_gathering_supreme">
-<div class="pics"><figure><img src="guide/health_gathering_supreme.jpg" alt="A medkit on the left in a stone maze" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><figure><img src="guide/health_gathering_supreme_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What the choice depends on</figcaption></figure><p>It turns left towards the medkit. The large red area on the right is partly the test itself: this agent steers towards the grey square.</p></div>
-<div class="what"><h3>Health Gathering Supreme</h3><p class="key"><code>health_gathering_supreme</code></p><p>The same acid floor, now in a maze. The next medkit is often behind a wall.</p><p class="score"><b>1565</b> only walking forward: 313</p><dl class="bars"><div class=top><dt>TURN_LEFT</dt><dd><i style="width:85.7%"></i><b>86%</b></dd></div><div><dt>MOVE_FORWARD</dt><dd><i style="width:13.8%"></i><b>14%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
-</article>
-<article id="level-my_way_home">
-<div class="pics"><figure><img src="guide/my_way_home.jpg" alt="A passage with the green armor at its end" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><figure><img src="guide/my_way_home_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What the choice depends on</figcaption></figure><p>The armor is visible at the end of the passage. Covering the floor or the ceiling of that passage makes the agent turn right instead of walking on.</p></div>
-<div class="what"><h3>My Way Home</h3><p class="key"><code>my_way_home</code></p><p>Start in a random room of a small maze and find the green armor. The only reward is at the very end.</p><p class="score"><b>0.98</b> random play: about 0</p><dl class="bars"><div class=top><dt>MOVE_FORWARD</dt><dd><i style="width:98.1%"></i><b>98%</b></dd></div><div><dt>TURN_RIGHT</dt><dd><i style="width:1.7%"></i><b>2%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:0.6%"></i><b>0%</b></dd></div></dl></div>
-</article>
-<article id="level-predict_position">
-<div class="pics"><figure><img src="guide/predict_position.jpg" alt="A rocket launcher and a small monster far away" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><figure><img src="guide/predict_position_marks.png" alt="Black picture with one white shape where the monster is" width="336" height="336" loading="lazy" class="px"><figcaption>The extra picture that marks the monster</figcaption></figure><p>Only an agent with extra inputs is saved for this level. Besides the screen, it gets a second picture in which the monster is white. Here it mostly wants to fire, and otherwise to turn a little or wait.</p></div>
-<div class="what"><h3>Predict Position</h3><p class="key"><code>predict_position</code></p><p>A monster walks along the far wall, and the rocket needs time to get there. Aim at where the monster will be.</p><p class="score"><b>0.79</b> random play: 0.04</p><dl class="bars"><div class=top><dt>ATTACK</dt><dd><i style="width:73.7%"></i><b>74%</b></dd></div><div><dt>TURN_LEFT</dt><dd><i style="width:14.1%"></i><b>14%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:11.8%"></i><b>12%</b></dd></div></dl></div>
-</article>
-<article id="level-take_cover">
-<div class="pics"><figure><img src="guide/take_cover.jpg" alt="A fireball on the left, monsters along the far wall" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><figure><img src="guide/take_cover_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What the choice depends on</figcaption></figure><p>A fireball comes in on the left, so it steps right. The map is pale and patchy: the choice rests on many places at once.</p></div>
-<div class="what"><h3>Take Cover</h3><p class="key"><code>take_cover</code></p><p>Monsters throw fireballs and you have no weapon. Step left or right, and stay alive.</p><p class="score"><b>1174</b> random play: 325</p><dl class="bars"><div class=top><dt>MOVE_RIGHT</dt><dd><i style="width:87.9%"></i><b>88%</b></dd></div><div><dt>NOOP</dt><dd><i style="width:9.8%"></i><b>10%</b></dd></div><div><dt>MOVE_LEFT</dt><dd><i style="width:2.3%"></i><b>2%</b></dd></div></dl></div>
-</article>
-<article id="level-doom_E1M1">
-<div class="pics"><figure><img src="guide/doom_E1M1.jpg" alt="The first room of the level" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><figure><img src="guide/doom_E1M1_heat.jpg" alt="The same moment in grey, with red where hiding a spot makes the choice less likely" width="640" height="480" loading="lazy"><figcaption>What the choice depends on</figcaption></figure><p>This agent trained for only 50,000 steps. No button gets more than 12%, and hiding things changes almost nothing. This is what a network looks like before it has learned much.</p></div>
-<div class="what"><h3>Doom, first level</h3><p class="key"><code>doom_E1M1</code></p><p>A whole level: rooms, doors, monsters, weapons and an exit. Its agent has 19 buttons to choose from.</p><p class="score">Not measured yet</p><dl class="bars"><div class=top><dt>MOVE_BACKWARD</dt><dd><i style="width:11.8%"></i><b>12%</b></dd></div><div><dt>MOVE_RIGHT</dt><dd><i style="width:10.7%"></i><b>11%</b></dd></div><div><dt>MOVE_FORWARD</dt><dd><i style="width:9.9%"></i><b>10%</b></dd></div></dl></div>
-</article>
-<article id="level-doom_MAP01">
-<div class="pics"><figure><img src="guide/doom_MAP01.jpg" alt="The first view of the level" width="640" height="480" loading="lazy"><figcaption>The game</figcaption></figure><p>The picture shows the start of the level, with nobody playing.</p></div>
-<div class="what"><h3>Doom II, first level</h3><p class="key"><code>doom_MAP01</code></p><p>The same kind of full level from Doom II. It can be trained, but there's no saved agent yet.</p><p class="score">No agent yet</p></div>
-</article>
-</div></section>
-<section id="stable" class="tech"><div class="in">
-<div class="two"><div class="txt"><h2>Keeping it trying</h2>
-<p>An agent that settles on the first thing that works never finds anything better. Two settings helped most here. An <strong>entropy bonus</strong> pays a little for staying unpredictable. <strong>Reward normalization</strong> scales rewards to a steady size, so large ones don't drown out everything else the network is learning.</p>
-<div class="here"><p><strong>In this project:</strong> on <code>defend_the_line</code>, the two together took the agent from only holding down fire to turning and aiming.</p></div>
-<div class="scroll"><table>
-<thead><tr><th>Level</th><th>Without</th><th>With both</th></tr></thead>
-<tbody>
-<tr><td><code>defend_the_line</code></td><td>10.6, 10.6, 10.6</td><td>19.4, 17.7, 19.6</td></tr>
-<tr><td><code>take_cover</code></td><td>369, 240, 244</td><td>1232, 589, 662</td></tr>
-<tr><td><code>simpler_basic</code></td><td>-90, -300, -67</td><td>88, 88, 88</td></tr>
+<section id="neurons" class="alt"><div class="in">
+<h2>Are there kill neurons and movement neurons?</h2>
+<p class="lead">Yes, but they're mixed together. We took the <code>deadly_corridor</code> agent, found the 150 neurons that push hardest for shooting and the 150 that push hardest for moving, and switched each group off while it played.</p>
+<div class="scroll"><table class="test"><thead><tr><th>Switched off</th><th>Kills a round</th><th>Shooting</th><th>Sidestepping</th></tr></thead><tbody>
+<tr><th>Nothing</th><td><i style="width:60.0%"></i>5.0</td><td><i style="width:41.8%"></i>17%</td><td><i style="width:22.1%"></i>9%</td></tr>
+<tr><th>150 at random</th><td><i style="width:56.0%"></i>4.7</td><td><i style="width:45.8%"></i>19%</td><td><i style="width:10.6%"></i>4%</td></tr>
+<tr><th>150 shooting neurons</th><td><i style="width:0.4%"></i>0.0</td><td><i style="width:7.2%"></i>3%</td><td><i style="width:57.8%"></i>24%</td></tr>
+<tr><th>150 moving neurons</th><td><i style="width:14.8%"></i>1.2</td><td><i style="width:13.7%"></i>6%</td><td><i style="width:0.0%"></i>0%</td></tr>
 </tbody></table></div>
-<p>Each number is one training run, scored over 100 episodes.</p>
-</div><aside><h3>Read</h3>
-<ul class="read">
-<li><a href="https://arxiv.org/abs/1602.01783">Asynchronous Methods for Deep Reinforcement Learning</a><span>Mnih et al., 2016. Shows the entropy bonus at work. We use that idea, not the paper's method (A3C).</span></li>
-<li><a href="https://arxiv.org/abs/2005.12729">Implementation Matters in Deep Policy Gradients</a><span>Engstrom et al., 2020. How much details such as reward scaling matter.</span></li>
-<li><a href="https://arxiv.org/abs/2006.05990">What Matters In On-Policy Reinforcement Learning?</a><span>Andrychowicz et al., 2020. A very large comparison of such settings. Good for looking one up.</span></li>
-</ul></aside></div>
+<div class="two"><p>Without its shooting neurons the agent hardly fires and kills almost nothing. Without its moving neurons it never sidesteps and mostly runs straight ahead. Losing 150 random ones barely hurts.</p>
+<p>But <strong>84 of the 150 are in both groups</strong>, and it kills far less without its moving neurons too. Aiming is moving, so one network learns them as one skill. No handful of neurons does it alone: switching off the top 30 changed little.</p></div>
+<h3>What sets them off</h3>
+<figure class="strip"><img src="guide/neuron_shooting.png" alt="Four views of the corridor, each with a soldier right at the tip of the gun" width="1026" height="252" loading="lazy" class="px"><figcaption>The strongest shooting neuron: a soldier right at the tip of the gun.</figcaption></figure>
+<figure class="strip"><img src="guide/neuron_moving.png" alt="Four views of the corridor. In three, a soldier stands just right of the gun" width="1026" height="252" loading="lazy" class="px"><figcaption>The strongest moving neuron. In three of the four a soldier is just right of the gun, and the agent turned right every time. So this one steers the aim.</figcaption></figure>
+<p class="cap">The four moments when each neuron was highest, at least 40 steps apart. 30 rounds per test, one agent. 393 of its 512 neurons ever change.</p>
 </div></section>
-<section id="rewards" class="tech"><div class="in">
-<div class="two"><div class="txt"><h2>Choosing rewards</h2>
-<p>The game's own score often says too little, so we add bonuses for hits, kills or exploring. This is <strong>reward shaping</strong>, and it's easy to get wrong: the agent learns what you pay for, not what you meant.</p>
-<div class="here">
-<p><strong>In this project:</strong> the <code>deadly_corridor</code> agent never fired a shot. It ran through the crossfire and was paid when monsters hit each other. Paying a tenth as much for running and more for kills got it to fight, with about five kills a round.</p>
-<p>The <code>health_gathering</code> agent stood still, because staying alive already paid. Paying only for medkits, together with the two settings above, fixed it.</p>
-</div>
-</div><aside><h3>Read</h3>
-<ul class="read">
-<li><a href="https://deepmind.google/discover/blog/specification-gaming-the-flip-side-of-ai-ingenuity/">Specification gaming: the flip side of AI ingenuity</a><span>DeepMind. Many examples of agents that did what was asked instead of what was wanted.</span></li>
-<li><a href="https://people.eecs.berkeley.edu/~pabbeel/cs287-fa09/readings/NgHaradaRussell-shaping-ICML1999.pdf">Policy invariance under reward transformations</a> (PDF)<span>Ng, Harada and Russell, 1999. Which bonuses can be added without changing the best strategy. Ours don't come with that guarantee.</span></li>
-<li><a href="https://arxiv.org/abs/1606.01868">Unifying Count-Based Exploration and Intrinsic Motivation</a><span>Bellemare et al., 2016. Paying an agent to visit new places. Our version is far simpler: a bonus for each new square of the map.</span></li>
-</ul></aside></div>
-</div></section>
-<section id="extra" class="tech"><div class="in">
-<div class="two"><div class="txt"><h2>Extra inputs</h2>
-<p>Instead of making the agent work out everything from dots, we can tell it more: a second picture that marks enemies and pickups, plus its health, armor, ammo and weapon as numbers.</p>
-<div class="here"><p><strong>In this project:</strong> this was the clearest gain of all. It helped on all five levels where we compared it. On <code>defend_the_center</code> the three runs scored 21 to 23, against 5 to 8 without it. It's also extra help: the agent is told where the enemies are.</p></div>
-</div><aside><h3>Read</h3>
-<ul class="read">
-<li><a href="https://arxiv.org/abs/1609.05521">Playing FPS Games with Deep Reinforcement Learning</a><span>Lample and Chaplot, 2016. Also DOOM. They use the game's own information, such as whether an enemy is visible, only during training.</span></li>
-</ul></aside></div>
-</div></section>
-<section id="memory" class="tech"><div class="in">
-<div class="two"><div class="txt"><h2>Memory</h2>
-<p>The usual agent sees about a third of a second. An <strong>LSTM</strong> gives it numbers that it updates and carries from step to step, so it can use something it saw earlier.</p>
-<div class="here"><p><strong>In this project:</strong> mixed results. There was no clear gain in the <code>my_way_home</code> maze. It looks promising on <code>health_gathering_supreme</code>, where two of three runs beat the saved agent.</p></div>
-</div><aside><h3>Read</h3>
-<ul class="read">
-<li><a href="https://colah.github.io/posts/2015-08-Understanding-LSTMs/">Understanding LSTM Networks</a><span>Christopher Olah. The clearest explanation, with diagrams. Start here.</span></li>
-<li><a href="https://arxiv.org/abs/1507.06527">Deep Recurrent Q-Learning for Partially Observable MDPs</a><span>Hausknecht and Stone, 2015. What a memory does for a game-playing agent that can't see everything.</span></li>
-<li><a href="https://doi.org/10.1162/neco.1997.9.8.1735">Long Short-Term Memory</a><span>Hochreiter and Schmidhuber, 1997. The original paper, and hard going.</span></li>
-<li><a href="https://sb3-contrib.readthedocs.io/en/master/modules/ppo_recurrent.html">Recurrent PPO</a><span>The documentation for the version we use.</span></li>
-</ul></aside></div>
-</div></section>
-<section id="copying" class="tech"><div class="in">
-<div class="two"><div class="txt"><h2>Copying a person</h2>
-<p>If an agent almost never reaches the goal by chance, it has nothing to learn from. So a person plays first, and a new agent learns to press the same buttons. This is <strong>behavior cloning</strong>. Normal training then takes over.</p>
-<div class="here"><p><strong>In this project:</strong> six minutes of play solved the <code>my_way_home</code> maze. After practice, the three agents scored 0.96 to 0.98, against the person's 0.97. It didn't work on two other levels, where there was less play to copy.</p></div>
-</div><aside><h3>Read</h3>
-<ul class="read">
-<li><a href="https://proceedings.neurips.cc/paper/1988/hash/812b4ba287f5ee0bc9d43bbf5bbe87fb-Abstract.html">ALVINN: An Autonomous Land Vehicle in a Neural Network</a><span>Pomerleau, 1988. An early classic: a network that learned to steer a vehicle along a road.</span></li>
-<li><a href="https://arxiv.org/abs/1011.0686">A Reduction of Imitation Learning to No-Regret Online Learning</a><span>Ross, Gordon and Bagnell, 2010. Why copies drift into places the person never went, and a cure called DAgger. We use more training instead.</span></li>
-</ul></aside></div>
-</div></section>
-<section id="backwards" class="tech"><div class="in">
-<div class="two"><div class="txt"><h2>Learning backwards</h2>
-<p>On a full DOOM level, a new agent never finds the exit. So we start it beside the exit, then further and further back. A sequence that gets harder like this is called a <strong>curriculum</strong>.</p>
-<div class="here"><p><strong>In this project:</strong> on <code>E1M1</code>, agents got stuck at the door to the exit room until we added a stage that starts right at it. After that they finished from the room before in 45, 31 and 48 of 52 tries, against 2, 17 and 2. Starting two rooms back made them forget, which isn't solved yet.</p></div>
-</div><aside><h3>Read</h3>
-<ul class="read">
-<li><a href="https://lilianweng.github.io/posts/2020-01-29-curriculum-rl/">Curriculum for Reinforcement Learning</a><span>Lilian Weng. An overview of ways to order training from easy to hard.</span></li>
-<li><a href="https://arxiv.org/abs/1707.05300">Reverse Curriculum Generation for Reinforcement Learning</a><span>Florensa et al., 2017. The same idea, with the starting points chosen automatically.</span></li>
-<li><a href="https://arxiv.org/abs/1807.06919">Backplay: "Man muss immer umkehren"</a><span>Resnick et al., 2018. Works backwards through a single recorded game.</span></li>
-</ul></aside></div>
-</div></section>
-<section id="many" class="tech"><div class="in">
-<div class="two"><div class="txt"><h2>One agent, many levels</h2>
-<p>Every level above has its own agent. <code>all_levels.py</code> trains a single one on many levels together. Scores differ hugely between levels, from about 1 to about 2,000, so rewards are scaled separately for each level. Otherwise the biggest numbers would win.</p>
-<div class="here"><p><strong>In this project:</strong> built and tested, but no full training run has been scored yet. <code>defend_the_line</code> is kept out of training, to see how the agent does on a level it has never played.</p></div>
-</div><aside><h3>Read</h3>
-<ul class="read">
-<li><a href="https://arxiv.org/abs/1809.04474">Multi-task Deep Reinforcement Learning with PopArt</a><span>Hessel et al., 2018. The same scaling problem across many games, with a more advanced solution than ours.</span></li>
-</ul></aside></div>
-</div></section>
-<section id="inside" class="tech"><div class="in">
-<div class="two"><div class="txt"><h2>Looking inside</h2>
-<p>To find out what a decision depends on, cover one small patch of the picture at a time and see what changes. This is <strong>occlusion sensitivity</strong>. <span class="r">Red</span> means that hiding the spot makes a button less likely, and <span class="b">blue</span> means more likely.</p>
-<div class="here"><p><strong>Be careful:</strong> the patch can look like something itself. Two of our agents steer towards it. Trying a second patch colour is a quick check.</p></div>
-<figure><img src="cnn_vision/deadly_corridor/actions.png" alt="The corridor, coloured by the button the agent presses when each spot is hidden" loading="lazy"><figcaption><code>deadly_corridor</code>, all buttons in one picture: each colour is the button the agent presses when that spot is hidden.</figcaption></figure>
-<figure><img src="cnn_vision/deadly_corridor_collapsed/occlusion.png" alt="Heat maps for an earlier corridor agent. The ATTACK panel is plain grey." loading="lazy"><figcaption>An earlier corridor agent that never fired. Two enemies stand right in front of it, and nothing you hide makes it consider ATTACK.</figcaption></figure>
-<p>More detail on these methods is in <a href="../VISUALIZING_WHAT_THE_CNN_SEES.md">VISUALIZING_WHAT_THE_CNN_SEES.md</a>.</p></div><aside><h3>Read</h3>
+<section id="fooling"><div class="in">
+<div class="two"><div><h2>Fooling its eyes</h2>
+<p>Put a plain grey square at eye level, and this agent turns to it and shoots, as if it were an enemy. Each colour is the button it presses when that spot is covered.</p>
+<p>So read such maps with care: the square you test with can look like something itself. <a href="../VISUALIZING_WHAT_THE_CNN_SEES.md">More about these methods</a>.</p>
+<details><summary>6 things to read</summary>
 <ul class="read">
 <li><a href="https://arxiv.org/abs/1311.2901">Visualizing and Understanding Convolutional Networks</a><span>Zeiler and Fergus, 2014. Where occlusion maps and the deconvnet come from.</span></li>
 <li><a href="https://arxiv.org/abs/1711.00138">Visualizing and Understanding Atari Agents</a><span>Greydanus et al., 2018. The closest to our situation: what game-playing agents look at.</span></li>
@@ -396,30 +318,104 @@ body{font-size:16px}
 <li><a href="https://arxiv.org/abs/1312.6034">Deep Inside Convolutional Networks</a><span>Simonyan et al., 2013. Saliency maps: which dots matter most.</span></li>
 <li><a href="https://arxiv.org/abs/1412.6806">Striving for Simplicity</a><span>Springenberg et al., 2014. Guided backpropagation, a cleaner-looking saliency map.</span></li>
 <li><a href="https://arxiv.org/abs/1810.03292">Sanity Checks for Saliency Maps</a><span>Adebayo et al., 2018. Some convincing pictures barely depend on what the network learned. Read it before trusting any of them.</span></li>
-</ul></aside></div>
+</ul>
+</details></div><figure><img src="cnn_vision/deadly_corridor/actions.png" alt="The corridor, coloured by the button the agent presses when each spot is hidden" loading="lazy"><figcaption><code>deadly_corridor</code>, covered spot by spot</figcaption></figure></div>
 </div></section>
-<section id="testing" class="tech"><div class="in">
-<div class="two"><div class="txt"><h2>Trusting a score</h2>
-<p>The same training run with a different random seed can end very differently, so a single good result proves little.</p>
-<div class="here"><p><strong>In this project:</strong> most comparisons use three runs each, scored over the same 100 episodes without bonus rewards. <code>results.py</code> also compares each agent with players that do nothing, hold one button or press at random. One early agent scored exactly the same as holding down fire.</p></div>
-</div><aside><h3>Read</h3>
+<section id="learning" class="alt"><div class="in">
+<h2>How it learns to see</h2>
+<p class="lead">Nobody tells it what a monster is. It presses buttons, gets points, and what worked becomes a little more likely.</p>
+<ol class="loop">
+<li><b>See</b><span>Four small grey pictures</span></li>
+<li><b>Choose</b><span>A chance for every button</span></li>
+<li><b>Press</b><span>One button, four ticks long</span></li>
+<li><b>Get paid</b><span>For a kill, a medkit, staying alive</span></li>
+<li><b>Adjust</b><span>After 1,536 choices, from 12 games at once</span></li>
+</ol>
+<p>The method is called <strong>PPO</strong>. Its trick is to change only a little at a time, because one bad update can wreck everything. A typical run is 300,000 choices, nine and a half hours of play squeezed into minutes.</p>
+<details><summary>5 things to read</summary>
+<ul class="read">
+<li><a href="https://lilianweng.github.io/posts/2018-04-08-policy-gradient/">Policy Gradient Algorithms</a><span>Lilian Weng. The family PPO belongs to, and how each method led to the next.</span></li>
+<li><a href="https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/">The 37 Implementation Details of PPO</a><span>Small choices that decide whether PPO works. The best match for reading our <code>train_common.py</code>.</span></li>
+<li><a href="https://arxiv.org/abs/1707.06347">Proximal Policy Optimization Algorithms</a><span>Schulman et al., 2017. The original paper. Our settings are based on its Atari experiments.</span></li>
+<li><a href="https://arxiv.org/abs/1506.02438">Generalized Advantage Estimation</a><span>Schulman et al., 2015. How PPO judges whether an action turned out better than expected.</span></li>
+<li><a href="https://arxiv.org/abs/1712.00378">Time Limits in Reinforcement Learning</a><span>Pardo et al., 2018. Why running out of time must not be treated like dying. We had this bug.</span></li>
+</ul>
+</details>
+</div></section>
+<section id="helped"><div class="in">
+<h2>What made it better</h2>
+<div class="cards">
+<div id="stable"><h3>Keeping it trying</h3><p>A small bonus for staying unpredictable, and rewards scaled to a steady size. On <code>defend_the_line</code> that took it from 10.6 to about 19.</p><details><summary>3 things to read</summary>
+<ul class="read">
+<li><a href="https://arxiv.org/abs/1602.01783">Asynchronous Methods for Deep Reinforcement Learning</a><span>Mnih et al., 2016. Shows the entropy bonus at work. We use that idea, not the paper's method (A3C).</span></li>
+<li><a href="https://arxiv.org/abs/2005.12729">Implementation Matters in Deep Policy Gradients</a><span>Engstrom et al., 2020. How much details such as reward scaling matter.</span></li>
+<li><a href="https://arxiv.org/abs/2006.05990">What Matters In On-Policy Reinforcement Learning?</a><span>Andrychowicz et al., 2020. A very large comparison of such settings. Good for looking one up.</span></li>
+</ul>
+</details></div>
+<div id="rewards"><h3>Paying for the right thing</h3><p>It learns what you pay for, not what you meant. The corridor agent never fired until running forward paid a tenth as much.</p><details><summary>3 things to read</summary>
+<ul class="read">
+<li><a href="https://deepmind.google/discover/blog/specification-gaming-the-flip-side-of-ai-ingenuity/">Specification gaming: the flip side of AI ingenuity</a><span>DeepMind. Many examples of agents that did what was asked instead of what was wanted.</span></li>
+<li><a href="https://people.eecs.berkeley.edu/~pabbeel/cs287-fa09/readings/NgHaradaRussell-shaping-ICML1999.pdf">Policy invariance under reward transformations</a> (PDF)<span>Ng, Harada and Russell, 1999. Which bonuses can be added without changing the best strategy. Ours don't come with that guarantee.</span></li>
+<li><a href="https://arxiv.org/abs/1606.01868">Unifying Count-Based Exploration and Intrinsic Motivation</a><span>Bellemare et al., 2016. Paying an agent to visit new places. Our version is far simpler: a bonus for each new square of the map.</span></li>
+</ul>
+</details></div>
+<div id="extra"><h3>Marking the monsters</h3><p>The clearest gain of all, and it shows how much the small grey picture hides. On <code>defend_the_center</code>: 21 to 23, against 5 to 8.</p><details><summary>1 thing to read</summary>
+<ul class="read">
+<li><a href="https://arxiv.org/abs/1609.05521">Playing FPS Games with Deep Reinforcement Learning</a><span>Lample and Chaplot, 2016. Also DOOM. They use the game's own information, such as whether an enemy is visible, only during training.</span></li>
+</ul>
+</details></div>
+<div id="memory"><h3>A memory</h3><p>Lets it use what it saw earlier. Promising in the medkit maze, no clear gain in <code>my_way_home</code>.</p><details><summary>4 things to read</summary>
+<ul class="read">
+<li><a href="https://colah.github.io/posts/2015-08-Understanding-LSTMs/">Understanding LSTM Networks</a><span>Christopher Olah. The clearest explanation, with diagrams. Start here.</span></li>
+<li><a href="https://arxiv.org/abs/1507.06527">Deep Recurrent Q-Learning for Partially Observable MDPs</a><span>Hausknecht and Stone, 2015. What a memory does for a game-playing agent that can't see everything.</span></li>
+<li><a href="https://doi.org/10.1162/neco.1997.9.8.1735">Long Short-Term Memory</a><span>Hochreiter and Schmidhuber, 1997. The original paper, and hard going.</span></li>
+<li><a href="https://sb3-contrib.readthedocs.io/en/master/modules/ppo_recurrent.html">Recurrent PPO</a><span>The documentation for the version we use.</span></li>
+</ul>
+</details></div>
+<div id="copying"><h3>Copying a person</h3><p>Six minutes of a person playing, then practice, solved the <code>my_way_home</code> maze.</p><details><summary>2 things to read</summary>
+<ul class="read">
+<li><a href="https://proceedings.neurips.cc/paper/1988/hash/812b4ba287f5ee0bc9d43bbf5bbe87fb-Abstract.html">ALVINN: An Autonomous Land Vehicle in a Neural Network</a><span>Pomerleau, 1988. An early classic: a network that learned to steer a vehicle along a road.</span></li>
+<li><a href="https://arxiv.org/abs/1011.0686">A Reduction of Imitation Learning to No-Regret Online Learning</a><span>Ross, Gordon and Bagnell, 2010. Why copies drift into places the person never went, and a cure called DAgger. We use more training instead.</span></li>
+</ul>
+</details></div>
+<div id="backwards"><h3>Learning backwards</h3><p>On <code>E1M1</code> it starts beside the exit, then further back. It works from one room away. Beyond that it forgets how to finish: the latest try got 0 of 100.</p><details><summary>3 things to read</summary>
+<ul class="read">
+<li><a href="https://lilianweng.github.io/posts/2020-01-29-curriculum-rl/">Curriculum for Reinforcement Learning</a><span>Lilian Weng. An overview of ways to order training from easy to hard.</span></li>
+<li><a href="https://arxiv.org/abs/1707.05300">Reverse Curriculum Generation for Reinforcement Learning</a><span>Florensa et al., 2017. The same idea, with the starting points chosen automatically.</span></li>
+<li><a href="https://arxiv.org/abs/1807.06919">Backplay: "Man muss immer umkehren"</a><span>Resnick et al., 2018. Works backwards through a single recorded game.</span></li>
+</ul>
+</details></div>
+<div id="many"><h3>One agent, many levels</h3><p>One network for 11 levels comes close to the specialists on most. It's far weaker on <code>take_cover</code> (538 against 1174). On a level it never saw, it did no better than holding down fire.</p><details><summary>1 thing to read</summary>
+<ul class="read">
+<li><a href="https://arxiv.org/abs/1809.04474">Multi-task Deep Reinforcement Learning with PopArt</a><span>Hessel et al., 2018. The same scaling problem across many games, with a more advanced solution than ours.</span></li>
+</ul>
+</details></div>
+<div id="testing"><h3>Trusting a score</h3><p>Luck matters, so most comparisons use three training runs and the same 100 rounds, next to players with no skill.</p><details><summary>2 things to read</summary>
 <ul class="read">
 <li><a href="https://stable-baselines3.readthedocs.io/en/master/guide/rl_tips.html">Reinforcement Learning Tips and Tricks</a><span>Practical advice from the makers of the training library we use.</span></li>
 <li><a href="https://arxiv.org/abs/1709.06560">Deep Reinforcement Learning that Matters</a><span>Henderson et al., 2017. How seeds and small choices can change the conclusion.</span></li>
-</ul></aside></div>
+</ul>
+</details></div>
+</div>
 </div></section>
-<section id="planner" class="tech"><div class="in">
-<div class="two"><div class="txt"><h2>Next: a planner</h2>
-<p>A language model is too slow to press the buttons, but it could set a goal every second or two, such as "explore" or "find health", while the small network does the playing. So far only the recording part exists: <code>watch.py --record</code>.</p>
-</div><aside><h3>Read</h3>
+<section id="next" class="alt"><div class="in">
+<h2>Next: a second brain for finding the way</h2>
+<p class="lead">This isn't built yet. The neuron test shows why it could help: fighting and moving share many neurons, so training one could damage the other. That may be what happens on <code>E1M1</code>, where agents learned to fight and forgot the exit.</p>
+<div class="brains"><div><h3>Navigator</h3><p>Finds doors and the exit. Paid only for getting there. Has a memory.</p></div>
+<div class="sw"><h3>Switch</h3><p>Monster in view? The fighter plays. Otherwise the navigator does.</p></div>
+<div><h3>Fighter</h3><p>Aims and shoots. Paid only for hits and kills.</p></div></div>
+<p>Each can then train without overwriting the other. Later, a language model could take the switch's place and set a goal every second or two.</p>
+<details><summary>3 things to read</summary>
 <ul class="read">
 <li><a href="https://arxiv.org/abs/2305.16291">Voyager</a><span>Wang et al., 2023. A language model that plays Minecraft by writing its own skills.</span></li>
 <li><a href="https://arxiv.org/abs/2404.10179">Scaling Instructable Agents Across Many Simulated Worlds</a><span>DeepMind's SIMA, 2024. One agent that follows written instructions in many 3D games.</span></li>
-</ul></aside></div>
+<li><a href="https://arxiv.org/abs/1609.05521">Playing FPS Games with Deep Reinforcement Learning</a><span>Lample and Chaplot, 2016. They did this in DOOM: one network to explore, one to fight.</span></li>
+</ul>
+</details>
 </div></section>
-<section id="start" class="alt"><div class="in">
+<section id="start"><div class="in">
 <h2>Where to start reading</h2>
-<p>If you read only four things, read these, in this order. None of them is a research paper, and together they cover most of what the project does.</p>
+<p>Four things, in this order. None of them is a research paper.</p>
 <ol class="path">
 <li><a href="https://karpathy.github.io/2016/05/31/rl/">Pong from Pixels</a>, by Andrej Karpathy. A network learns a game from the screen alone, as ours does, in a small program you can follow line by line.</li>
 <li><a href="https://cs231n.github.io/convolutional-networks/">Convolutional networks</a>, from Stanford's CS231n course. How a network turns a picture into something it can act on.</li>
@@ -427,9 +423,8 @@ body{font-size:16px}
 <li><a href="https://openai.com/index/faulty-reward-functions/">Faulty reward functions in the wild</a>, from OpenAI. A boat learns to go in circles instead of racing. Our agents made the same kind of mistake twice.</li>
 </ol>
 <p>For a whole textbook, <a href="http://incompleteideas.net/book/the-book-2nd.html">Sutton and Barto's <cite>Reinforcement Learning: An Introduction</cite></a> is the standard one, and its website offers it free.</p>
-
 </div></section>
 </main>
-<footer><div class="in">Scores and pictures are from December 2026. The pictures were made with <code>make_guide_pictures.py</code>. The full list of papers the code uses, and where, is in <a href="../README.md">README.md</a> under "Research papers implemented here".</div></footer>
+<footer><div class="in">Scores and pictures are from December 2026, made with <code>make_guide_pictures.py</code> and <code>find_neurons.py</code>. <a href="../README.md">README.md</a> lists every paper the code uses.</div></footer>
 </body>
 </html>

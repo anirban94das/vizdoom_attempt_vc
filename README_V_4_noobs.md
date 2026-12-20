@@ -101,7 +101,11 @@ The `health_gathering_supreme` agent does something similar: it walks towards th
 
 <img src="docs/cnn_vision/health_gathering_supreme/occlusion.png" width="720">
 
-`VISUALIZING_WHAT_THE_CNN_SEES.md` explains how these pictures are made.
+### Does it have kill neurons?
+
+Yes, but they're mixed with the moving ones. We switched off the 150 neurons in the `deadly_corridor` agent that push hardest for shooting, and its kills dropped from 5 per round to almost none. Switching off 150 random ones barely mattered. But 84 of those 150 also help it move, so it has one brain for both jobs rather than two. `python find_neurons.py` repeats the test.
+
+`VISUALIZING_WHAT_THE_CNN_SEES.md` explains how the heat maps are made.
 
 ## What the network actually looks like
 
@@ -159,7 +163,7 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 
 ## The research behind it
 
-**Want to learn how this works?** Open [`docs/reading_guide.html`](docs/reading_guide.html) in your browser. It explains every technique in plain words and says what to read first. The short version:
+**Want to learn how this works?** Open [`docs/reading_guide.html`](docs/reading_guide.html) in your browser. It shows what you see next to what the agent sees, on every level, and says what to read first. The short version:
 
 This project is built on published research. In plain words, these are the papers we use:
 
