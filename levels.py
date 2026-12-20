@@ -423,6 +423,16 @@ E1M1_STAGES = [
         ),
         warm_start="models/latest/ppo_doom_E1M1_door.zip",
     ),
+    e1m1_stage(
+        3,
+        timesteps=400_000,
+        description=(
+            "E1M1, starting 40% of the time in the room two rooms before the exit room, 30% on "
+            "the far side of the room before it, and otherwise nearer the exit. Continues from "
+            "stage 2's agent."
+        ),
+        warm_start="models/latest/ppo_doom_E1M1_stage2.zip",
+    ),
 ]
 
 # By the name shown in the UI, in dropdown order.
@@ -468,7 +478,7 @@ def get_level(key: str) -> Level:
     DOOM II map, not only the ones listed above, <level>_extra gives any
     level the extra inputs, and <level>_memory an agent with a memory. Both, in
     either order, give the same level: <level>_extra_memory. doom_E1M1_stage1,
-    _door and _stage2 start near the exit."""
+    _door, _stage2 and _stage3 start near the exit."""
     name, additions = key, []
     while name.endswith(("_extra", "_memory")):
         name, _, addition = name.rpartition("_")
@@ -491,7 +501,7 @@ def get_level(key: str) -> Level:
 
 KEYS_HELP = ", ".join(lv.key for lv in ALL_LEVELS if not lv.map_id) + (
     ", or doom_<MAP> for a full level (doom_E1M1..doom_E4M9, doom_MAP01..doom_MAP32)"
-    ", or doom_E1M1_stage1 / doom_E1M1_door / doom_E1M1_stage2 to start near that level's exit"
+    ", or doom_E1M1_stage1 / _door / _stage2 / _stage3 to start near that level's exit"
     ". Add _extra to any except basic_audio for the extra inputs, "
     "and _memory to any for an agent that remembers"
 )

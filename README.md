@@ -118,6 +118,14 @@ How to read them:
 
 <img src="docs/cnn_vision/basic/occlusion.png" width="720">
 
+**simpler_basic** — the monster is near the right wall and the agent moves right (P=0.999). Only the monster matters: hide it and MOVE_RIGHT falls to 0.48, about level with MOVE_LEFT (0.46), as if the agent no longer knew which way to go.
+
+<img src="docs/cnn_vision/simpler_basic/occlusion.png" width="720">
+
+**rocket_basic** — the agent has already fired, and its rocket is about to reach the monster straight ahead. No action stands out (ATTACK 0.31, MOVE_RIGHT 0.29, NOOP 0.25, MOVE_LEFT 0.15). Hide the rocket and the monster behind it and it picks MOVE_RIGHT instead (up to 0.78).
+
+<img src="docs/cnn_vision/rocket_basic/occlusion.png" width="720">
+
 **defend_the_line** — enemies stand in a row at the far end and the agent fires (ATTACK, P=0.81). The decision leans on the strip around and just above the enemies: hiding the most important spot drops ATTACK to 0.53, so no single spot settles it.
 
 <img src="docs/cnn_vision/defend_the_line/occlusion.png" width="720">
@@ -136,7 +144,7 @@ The grey patch does more than hide things here: the agent seems to **treat it li
 | Center | ATTACK | 0.74 | 1.00 |
 | Right of center | TURN_RIGHT | 0.02 | 1.00 |
 
-The same thing happened in all five frames tested (after 8, 20, 35, 50 and 70 steps), with probabilities of 0.98 or more each time. So this agent turns towards things and shoots when they're in the middle. It also shows that a plain grey block can fool it. The `defend_the_line` agent doesn't show this pattern.
+The same thing happened in all five frames tested (after 8, 20, 35, 50 and 70 steps), with probabilities of 0.98 or more each time. So this agent turns towards things and shoots when they're in the middle. It also shows that a plain grey block can fool it. The `defend_the_line` agent doesn't show this pattern, but the `health_gathering_supreme` one below steers towards the patch too.
 
 **defend_the_center** — a small dark figure, most likely an enemy, is just above the gun, and the agent fires (ATTACK, P=0.91). Hide that spot and ATTACK drops to 0.00 while TURN_LEFT rises to 0.99: with nothing to shoot at, it goes back to turning, always the same way.
 
@@ -149,6 +157,10 @@ The same thing happened in all five frames tested (after 8, 20, 35, 50 and 70 st
 **health_gathering** — a medkit is almost straight ahead and the agent walks towards it (MOVE_FORWARD, P=0.96). Surprisingly, hiding the medkit itself changes little (0.91 or more). The top edge of the wall matters most: hiding part of it drops MOVE_FORWARD to 0.36. This is one frame, so it doesn't show that the agent ignores medkits.
 
 <img src="docs/cnn_vision/health_gathering/occlusion.png" width="720">
+
+**health_gathering_supreme** — a medkit is close by, just left of center, and the agent turns left (TURN_LEFT, P=0.92). Hiding the whole medkit changes nothing (still 0.92). The big red area on the wall is misleading: the agent **steers towards the grey patch itself**. At eye level, a patch left of center makes it turn left (0.99), one in the center makes it walk forward (0.91), and one right of center makes it turn right (1.00). A darker patch in those same three places leaves it turning left (0.79 or more). This is one frame, so it doesn't show that the agent ignores medkits.
+
+<img src="docs/cnn_vision/health_gathering_supreme/occlusion.png" width="720">
 
 **take_cover** — a bright spot, most likely a fireball, is at the right edge, and the agent moves left (P=0.69). The decision depends on the strip of floor to its left: cover that and it goes right instead (P=0.71).
 
@@ -165,19 +177,22 @@ To make new images from the models you have now, run `visualize_cnn_vision.py` f
 
 ```powershell
 python visualize_cnn_vision.py --scenario basic --warmup-steps 4
+python visualize_cnn_vision.py --scenario simpler_basic --warmup-steps 4
+python visualize_cnn_vision.py --scenario rocket_basic --warmup-steps 4
 python visualize_cnn_vision.py --scenario defend_the_line --warmup-steps 30
 python visualize_cnn_vision.py --scenario deadly_corridor --warmup-steps 20
 python visualize_cnn_vision.py --scenario defend_the_center --warmup-steps 40
 python visualize_cnn_vision.py --scenario health_gathering --warmup-steps 60
+python visualize_cnn_vision.py --scenario health_gathering_supreme --warmup-steps 60
 python visualize_cnn_vision.py --scenario take_cover --warmup-steps 40
 python visualize_cnn_vision.py --scenario my_way_home --warmup-steps 10
 ```
 
 It writes to `docs/cnn_vision/<scenario>/` and prints which action the agent picks on that frame.
 - **`--scenario`** takes any scenario key (`basic`, `defend_the_line`, `health_gathering`, ..., or `doom_<MAP>`), the same keys as `export_model.py`.
-- **`--model`** uses another model file instead of the level's one in `models/latest/`. The `my_way_home` images were made that way, from the same model that's now installed.
+- **`--model`** uses another model file instead of the level's one in `models/latest/`.
 - **`--warmup-steps`** sets how many steps the agent plays before the frame is captured.
-- **Reproducibility:** with the same `--seed` (default 0) and the same model, a re-run gives the same frame. A newer model checkpoint plays differently, so it captures a different frame.
+- **Reproducibility:** with the same `--seed` (default 0) and the same model, a re-run gives the same frame. A newer model checkpoint plays differently, so it captures a different frame. Checked on 2026-12-20: every image above still matches the models saved on the development machine, except the collapsed one, whose model is gone.
 
 This works for the usual agent only: the script refuses `basic_audio` and any level with `_extra` or `_memory`, because their decisions depend on more than these pictures.
 
@@ -305,6 +320,7 @@ An agent starting at the beginning of `E1M1` is very unlikely to find the exit b
 python train.py doom_E1M1_stage1
 python train.py doom_E1M1_door
 python train.py doom_E1M1_stage2
+python train.py doom_E1M1_stage3
 ```
 
 Add `_extra` to any level except `basic_audio` to also give the agent markings for enemies and pickups, plus its health, armor, ammo and weapon as numbers. It trains its own separate model. It beat the usual agent on all five levels where the two were compared, and scored about three times as much on `defend_the_center` (see Status):
@@ -344,6 +360,7 @@ Watch the agent actually play, live, in a second terminal (reloads the latest sa
 python watch.py basic
 python watch.py doom_E1M1 --skill 3
 python watch.py defend_the_line --episodes 3   # stop after N episodes
+python watch.py defend_the_line --episodes 3 --record   # also save what it sees, see below
 python watch.py health_gathering --no-hd       # small picture, for a slower computer
 ```
 
@@ -571,7 +588,7 @@ The 2231 model is the saved one. Don't resume a model from before this change: i
 - **ViZDoom crashes at 1280x960 and 1600x1200.** With version 1.3.0 on this machine, `DoomGame.init()` ends the whole process at those sizes, with no Python error. Watching uses at most 1024x768 (`envs/hd_view.py`).
 - **Stopping mid-save could destroy the only checkpoint, and a collapsed policy overwrote the good one (fixed 2026-12-15).** Saves are now atomic, and `models/best/` keeps the best-scoring model separately.
 
-## Future enhancements (1-3 and 10-13 done; 4, 6 and 8 built, 9 partly built; 5 and 7 are ideas)
+## Future enhancements (1-3 and 10-13 done; 4, 6 and 8 built, 5 and 9 partly built; 7 is an idea)
 
 Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Future enhancements" for the fuller reasoning behind each.
 
@@ -581,9 +598,9 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 2 | ~~**Shaping ablation harness**~~ — **done**, see `ablation.py` above | Replaces hand-tuning the knobs by trial and error |
 | 3 | ~~**Atari-style PPO hyperparameters**~~ — **done**, see `train_common.PPO_HYPERPARAMS` | SB3 defaults are tuned for low-dim MuJoCo tasks; with 12 envs they meant ~24.6k steps per update; now ~1.5k |
 | 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels — **built, mixed results**: `<level>_memory` (see Usage). Promising on `health_gathering_supreme` (1817, 1771, 1302 against 1582), no clear gain on `my_way_home` (see Status); details in `CLAUDE.md` → "Design note for item 4" | Four stacked frames can't remember which corridor was already visited |
-| 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs. **Planned for `doom_E1M1`**: learn it backwards, from beside the exit switch to the real start. **Stage 1 works** (`doom_E1M1_stage1`): three of three agents press the switch every time. With a stage in between that starts at the exit room's door (`doom_E1M1_door`), stage 2 (`doom_E1M1_stage2`) works too: from the room before the exit room, three agents finish 45, 31 and 48 of 52 tries, against 2, 17 and 2 without it. Next: start further back. The plan is in `CLAUDE.md` → "Design note for item 5" | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
+| 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs. **Planned for `doom_E1M1`**: learn it backwards, from beside the exit switch to the real start. **Stage 1 works** (`doom_E1M1_stage1`): three of three agents press the switch every time. With a stage in between that starts at the exit room's door (`doom_E1M1_door`), stage 2 (`doom_E1M1_stage2`) works too: from the room before the exit room, three agents finish 45, 31 and 48 of 52 tries, against 2, 17 and 2 without it. Stage 3 (`doom_E1M1_stage3`), which starts two rooms before the exit room, doesn't work yet: training on it made the agents forget stage 2. The plan is in `CLAUDE.md` → "Design note for item 5" | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
 | 6 | **Game-variable HUD vector alongside pixels** — **built, clear gain on all five levels compared**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage and Status) | Stops the CNN having to learn to read on-screen numbers |
-| 7 | **Option B groundwork: log text state summaries + screenshots during training** | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
+| 7 | **Option B groundwork: log text state summaries + screenshots** — **recording built**: `watch.py --record` saves health, ammo, position, recent actions, what's on screen and a picture every second, to `logs/trajectories/`. Not built yet: trying a local language model on them | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Learn from a human first** — **built, solved `my_way_home`**: six minutes of a person's play, then 300k steps of training (see Status). It didn't work on `deadly_corridor` (14 rounds) or `predict_position` (10 hits), where the copies only ran forward or did nothing. `record_human.py` (you play), `copy_human.py` (a new agent learns to press your buttons), then `train.py <level> --from-human` | Skips the random-wandering phase; most useful where the goal is hard to find by chance, like `my_way_home` |
 | 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), ~~results table~~ (**done**: `results.py`) | Keeps many experiments comparable |
 | 10 | ~~**Fix multi-worker stalls**~~ — done with a 1 ms Windows timer; a fresh benchmark confirmed `N_ENVS = 12` (14 didn't fit in memory) | About 2.8x faster training on `basic` |
@@ -591,7 +608,7 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
 | 13 | ~~**Slim worker processes**~~ — **done**: the game processes no longer load PyTorch (`game_workers.py`) | Training takes about 2 GB of free memory instead of about 6 GB |
 
-1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; at first it only learned to fire constantly, until an entropy bonus and reward normalization fixed that (see Status). Suggested next moves: try extra inputs (item 6) on more levels, then build the first two stages of the `doom_E1M1` plan (item 5). `deadly_corridor` now has rewards that make it fight (see "Rewards that make it fight").
+1, 2, and 3 are implemented. 2 ran end-to-end once (2026-12-14, `--scenario basic --timesteps 20000`) and works mechanically, but that comparison was uninformative: `basic` has no shaping to ablate, 20k steps is too short to learn, and the eval was still unseeded then (since fixed, item 12). Use a scenario with non-zero shaping defaults and ≥100k steps. 3 (the new PPO hyperparameters) takes effect automatically on the next real `python train.py <level>` run — nothing extra to do to try it. `defend_the_line` was the first real run under the new hyperparameters; at first it only learned to fire constantly, until an entropy bonus and reward normalization fixed that (see Status). Suggested next move: start `doom_E1M1` further back from the exit (item 5), now that its first stages work. `deadly_corridor` now has rewards that make it fight (see "Rewards that make it fight").
 
 ## Related workspace projects
 
