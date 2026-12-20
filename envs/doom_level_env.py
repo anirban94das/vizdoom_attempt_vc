@@ -54,6 +54,13 @@ NEXT_ROOM = StartArea("next room", x=(-340, -100), y=(1426, 1434))
 NEXT_ROOM_FAR = StartArea("far side of the next room", x=(-90, 430), y=(1505, 1640))
 ROOM_BEFORE_SOUTH = StartArea("room before, south", x=(190, 460), y=(885, 970))
 ROOM_BEFORE_NORTH = StartArea("room before, north", x=(190, 460), y=(1085, 1225))
+# Further back again: a hall at x 576 to 1024, y 576 to 1472, whose west door
+# (x 528 to 560, y 960 to 1088, opened with USE) leads into the room above. An
+# imp stands at (848, 1056) and barrels in the south-east corner, so the hall
+# is two boxes clear of them. At the door, facing it (west, 180) give or take 45.
+AT_THE_WEST_DOOR = StartArea("at the hall's west door", x=(600, 640), y=(985, 1065), turn_tics=(26, 38))
+HALL_WEST = StartArea("hall, west", x=(700, 790), y=(700, 1380))
+HALL_EAST = StartArea("hall, east", x=(910, 1000), y=(700, 1380))
 # map -> stage -> (start areas, seconds per episode). Later stages keep some
 # of the earlier starts, so that what was learned there isn't forgotten.
 STAGES = {
@@ -65,6 +72,12 @@ STAGES = {
             (ROOM_BEFORE_SOUTH, ROOM_BEFORE_NORTH, replace(NEXT_ROOM_FAR, share=1.5),
              NEXT_ROOM, replace(EXIT_ROOM, share=0.5)),
             60,
+        ),
+        4: (
+            (AT_THE_WEST_DOOR, HALL_WEST, HALL_EAST,
+             *(replace(area, share=0.5) for area in (ROOM_BEFORE_SOUTH, ROOM_BEFORE_NORTH, NEXT_ROOM_FAR)),
+             replace(NEXT_ROOM, share=0.25), replace(EXIT_ROOM, share=0.25)),
+            90,
         ),
     }
 }
