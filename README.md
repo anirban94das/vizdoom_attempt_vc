@@ -34,7 +34,7 @@ These are game scores without bonus rewards, over the same 100 episodes for ever
   - `defend_the_center`: scores 8.4, but only ever turns one way while firing. With extra inputs (`defend_the_center_extra`) it does far better: see "Extra inputs and memory" below. Three runs with an entropy bonus and reward normalization (now the defaults) scored 4.84, 6.51 and 8.40; without them 3.61, 2.88 and 3.79.
   - `take_cover`: survives far longer than random play, but runs differ a lot. With the same two changes (now the defaults): 1232, 589 and 662; without them 369, 240 and 244. The best one is the saved model.
   - `simpler_basic` and `rocket_basic`: solved in 100k steps on all three seeds with an entropy bonus and reward normalization (88.2, 88.2, 88.2 and 69.4, 69.4, 69.5 over 100 episodes). With the old settings, every run scored between -305 and -67. Those two settings are now the default for every level.
-  - `basic_audio` (screen and sound): solved by training longer. After 100k steps it only just beat random play; 300k more took the same agent from -13.8 to 84.1 over 100 episodes, with a kill in every one. That's a single run.
+  - `basic_audio` (screen and sound): the monster is never drawn, so the agent finds it by ear. Solved by training longer. After 100k steps it only just beat random play; 300k more took the same agent from -13.8 to 84.1 over 100 episodes, with a kill in every one. That's a single run.
 - **Extra inputs and memory (2026-12-17):** three runs each from scratch, scored over 100 episodes with the agent always taking its top choice. The best agent on each level is saved as its own level, next to the usual one.
 
   | Level | Usual agent | With the addition |
@@ -62,7 +62,8 @@ These are game scores without bonus rewards, over the same 100 episodes for ever
   | Five runs from scratch with a memory, exploration bonus 0.01 | 0.49, -0.14, -0.14, 0.58, -0.17 | 0.84, -0.09, 0.86, 0.92, -0.13 |
 
   So the small bonus can work without a person, but only on some seeds, and a memory doesn't clearly help here. Training the four weakest of those runs for three times as long (900k steps) helped two of them, to 0.83 sampled (0.09 greedy) and 0.53 greedy (0.13 sampled); the other two stayed at 0.16 or below.
-- **Implemented, barely trained:** the full DOOM / DOOM II levels. `doom_E1M1` has one run, stopped at about 50k of 500k steps and not scored.
+- **One agent for all 11 screen levels (2026-12-20):** one run of 3.3M steps. It comes close to the one-level agents on most levels, but is clearly weaker on `take_cover` (538 against 1174) and `health_gathering_supreme` (1113 against 1924). It also does a little worse on `my_way_home` (0.78 against 0.98) and `predict_position` (0.63 against 0.79). The full table is in the Usage section.
+- **Full DOOM / DOOM II levels: not solved.** From its real start, `doom_E1M1` has one run, stopped at about 50k of 500k steps and not scored. Learning it backwards from the exit works up to the room before the exit room. Starting further back made the agents forget how to finish: stage 3 finished 4, 15 and 32 of 100 episodes, and stage 4 (2026-12-20, one run) none. See item 5 under "Future enhancements".
 
 Full levels cover any map (`E1M1`..`E4M9`, `MAP01`..`MAP32`) at any skill via `train.py doom_<MAP>`. They work out of the box with the Freedoom WADs bundled with `vizdoom`, and use a real `doom.wad`/`doom2.wad` if you own the games and put one in `wads/` (see `wads/README.md`).
 
@@ -372,8 +373,8 @@ Some of the one-level scores come from different episodes, so ignore small gaps.
 `train` continues from `models/latest/ppo_all_levels.zip` if that file exists. To start fresh, give it a new file with `--model`:
 
 ```powershell
-python all_levels.py train --seed 0
-python all_levels.py score                   # 100 episodes per level, next to the one-level agents
+python all_levels.py train --seed 0 --model models/latest/my_all_levels.zip  # a fresh agent
+python all_levels.py score                   # the saved agent: 100 episodes per level, next to the one-level agents
 python all_levels.py watch defend_the_line
 ```
 

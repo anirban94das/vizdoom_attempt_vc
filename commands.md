@@ -99,7 +99,7 @@ One agent can also play all 11 screen levels. `train` keeps `defend_the_line` as
 (`--hold-out ""` trains on all 11) and continues from the saved agent if there is one; give a new
 file with `--model` to start fresh:
 ```powershell
-python all_levels.py train --seed 0
+python all_levels.py train --seed 0 --model models/latest/my_all_levels.zip  # a fresh agent
 python all_levels.py score
 python all_levels.py watch defend_the_line
 ```

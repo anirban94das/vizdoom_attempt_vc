@@ -59,7 +59,7 @@ python train.py my_way_home_memory
 # One agent for all 11 screen scenarios (extra inputs, the same 9 actions
 # everywhere), defend_the_line held out to test it on a level it never saw.
 # Continues from models/latest/ppo_all_levels.zip; give a new --model to start fresh
-python all_levels.py train --seed 0
+python all_levels.py train --seed 0 --model models/latest/my_all_levels.zip
 python all_levels.py score            # 100 episodes per level vs. one-level agents
 python all_levels.py watch defend_the_line
 
