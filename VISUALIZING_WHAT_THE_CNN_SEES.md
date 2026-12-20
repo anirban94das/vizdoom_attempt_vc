@@ -122,7 +122,7 @@ python visualize_cnn_vision.py --scenario defend_the_line --warmup-steps 30     
 python visualize_cnn_vision.py --scenario basic --technique occlusion saliency guided
 ```
 
-With the same seed and model, the captured frame is reproducible. Verified 2026-12-11: the occlusion and deconv images it produces are pixel-identical to an earlier run on the same frames.
+With the same seed and model, the captured frame is reproducible. Verified 2026-12-11: the occlusion and deconv images it produces are pixel-identical to an earlier run on the same frames. Checked again 2026-12-20 on the seven levels that had images: 20 of 21 files came out identical, and the other differed only by rounding (50 pixels, by 1 out of 255).
 
 ### First results
 
@@ -131,6 +131,14 @@ The generated images are in `docs/cnn_vision/<level>/` and explained in `README.
 - **basic:** the decision to move depends on the monster's position.
 
   <img src="docs/cnn_vision/basic/occlusion.png" alt="Occlusion maps for basic" width="720">
+
+- **simpler_basic:** only the monster matters. Hide it and MOVE_RIGHT falls from 0.999 to 0.48, about level with MOVE_LEFT.
+
+  <img src="docs/cnn_vision/simpler_basic/occlusion.png" alt="Occlusion maps for simpler_basic" width="720">
+
+- **rocket_basic:** the rocket is already in the air and no action stands out. Hide the rocket and the monster behind it and the agent moves right (up to 0.78).
+
+  <img src="docs/cnn_vision/rocket_basic/occlusion.png" alt="Occlusion maps for rocket_basic" width="720">
 
 - **defend_the_line:** ATTACK depends on the strip around and just above the enemies, but hiding no single spot changes its choice there.
 
@@ -152,6 +160,10 @@ The generated images are in `docs/cnn_vision/<level>/` and explained in `README.
 
   <img src="docs/cnn_vision/health_gathering/occlusion.png" alt="Occlusion maps for health_gathering" width="720">
 
+- **health_gathering_supreme:** another case of the patch looking like something. The agent turns left (0.92), and the map suggests that depends on the wall to the right of center. But a grey patch there makes it turn right (1.00), while a darker patch in the same place leaves it turning left (0.79 or more). So it steers towards the grey patch, not away from a hidden wall. **Trying a second patch colour is a quick way to check a surprising result.** Hiding the medkit changes nothing in this frame.
+
+  <img src="docs/cnn_vision/health_gathering_supreme/occlusion.png" alt="Occlusion maps for health_gathering_supreme" width="720">
+
 - **take_cover:** moving left depends on the strip of floor on the left. Cover it and the agent goes right.
 
   <img src="docs/cnn_vision/take_cover/occlusion.png" alt="Occlusion maps for take_cover" width="720">
@@ -169,7 +181,6 @@ The generated images are in `docs/cnn_vision/<level>/` and explained in `README.
 - **Deconvnet:** which pixels drive the most active feature map of the third conv layer ("layer 2" in the title, counting from 0). Only one corner is lit because the strongest unit sees only that part of the screen. It's mostly noise here, with no shape you could name, so it says much less than the other two.
 
   <img src="docs/cnn_vision/defend_the_center/deconv_layer2_ch43.png" alt="Deconvnet reconstruction in defend_the_center" width="480">
-
 
 ---
 

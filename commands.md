@@ -85,6 +85,14 @@ Full DOOM levels are named after their map, `doom_E1M1` to `doom_E4M9` and `doom
 python train.py doom_E1M1 --skill 3
 ```
 
+`doom_E1M1` can also be learned backwards from its exit, in this order. Each stage continues from
+the model of the one before it. This only works with the bundled Freedoom map:
+```powershell
+python train.py doom_E1M1_stage1
+python train.py doom_E1M1_door
+python train.py doom_E1M1_stage2
+```
+
 Any level can also train an agent that gets more than the plain screen. Each one is a separate
 model, and the same name works for `watch.py` and the other scripts unless noted:
 ```powershell
@@ -177,7 +185,8 @@ python import_model.py exports/basic_v1.zip --scenario basic
 python import_model.py models/best/ppo_basic.zip --scenario basic
 
 # See which parts of the screen the CNN pays attention to
-# (writes images to docs/cnn_vision/<scenario>/)
+# (writes images to docs/cnn_vision/<scenario>/, replacing the ones README.md shows;
+# add --out-dir some_folder to keep those)
 # (not for basic_audio, _extra or _memory)
 python visualize_cnn_vision.py --scenario basic --warmup-steps 4
 
