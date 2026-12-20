@@ -349,7 +349,27 @@ python train.py defend_the_center_extra
 python watch.py defend_the_center_extra
 ```
 
-One agent can also learn all 11 screen levels at once, instead of one agent per level. It gets the extra inputs and the same 9 buttons everywhere, and isn't told which level it's on. `defend_the_line` is left out of training, to test it on a level it has never seen. The code is tested, but no full training run has been scored yet:
+One agent can also learn all 11 screen levels at once, instead of one agent per level. It gets the extra inputs and the same 9 buttons everywhere, and isn't told which level it's on. By default `defend_the_line` is left out of training, to test it on a level it has never seen.
+
+Trained on all 11 levels (3.3M steps, one run), it nearly matches the one-level agents on most of them. It's clearly weaker on two. Average scores over 100 episodes:
+
+| Level | One agent for all | Best one-level agent | Random |
+|---|---|---|---|
+| `deadly_corridor` | 2279 | 2280 | -41 |
+| `defend_the_center` | 20.7 | 23.0 | 0.0 |
+| `defend_the_line` | 29.0 | 30.6 | 7.6 |
+| `predict_position` | 0.63 | 0.79 | 0.04 |
+| `my_way_home` | 0.78 | 0.98 | -0.04 |
+| `health_gathering` | 2024 | 2082 | 406 |
+| `health_gathering_supreme` | 1113 | 1924 | 332 |
+| `take_cover` | 538 | 1174 | 325 |
+| `basic` | 88.1 | 87.8 | -59.8 |
+| `simpler_basic` | 88.2 | 88.2 | -59.8 |
+| `rocket_basic` | 69.4 | 69.5 | -135.4 |
+
+Some of the one-level scores come from different episodes, so ignore small gaps. It doesn't carry over to new levels yet: a second agent that never trained on `defend_the_line` scored 10.6 there, the same as only holding down fire.
+
+`train` continues from `models/latest/ppo_all_levels.zip` if that file exists. To start fresh, give it a new file with `--model`:
 
 ```powershell
 python all_levels.py train --seed 0
