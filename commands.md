@@ -92,6 +92,15 @@ python train.py doom_E1M1_stage1
 python train.py doom_E1M1_door
 python train.py doom_E1M1_stage2
 ```
+`doom_E1M1_stage3` starts further back, but training on it made the agents worse, so stop at
+stage 2 for now.
+
+One agent can also train on 11 levels at once (`defend_the_line` is kept aside to test it on):
+```powershell
+python all_levels.py train --seed 0
+python all_levels.py score
+python all_levels.py watch defend_the_line
+```
 
 Any level can also train an agent that gets more than the plain screen. Each one is a separate
 model, and the same name works for `watch.py` and the other scripts unless noted:
@@ -159,6 +168,11 @@ The picture is large and smooth, except on `basic_audio`. That takes a second co
 game, so if your computer struggles, go back to the small picture:
 ```powershell
 python watch.py health_gathering --no-hd
+```
+
+To also save what the agent sees and does, about once a second, to `logs/trajectories/`:
+```powershell
+python watch.py defend_the_line --episodes 3 --record
 ```
 
 To play every level that has a trained model, one after another, and print a final

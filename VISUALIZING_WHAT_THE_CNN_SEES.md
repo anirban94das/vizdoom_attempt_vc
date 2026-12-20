@@ -126,7 +126,7 @@ With the same seed and model, the captured frame is reproducible. Verified 2026-
 
 ### First results
 
-The generated images are in `docs/cnn_vision/<level>/` and explained in `README.md` → "What the CNN sees". The pictures below are occlusion maps, one panel per button: **red** means hiding that spot makes the button less likely, **blue** means it makes it more likely. The last panel does the same for how much reward the agent expects. Each panel has its own colour scale, so check the numbers beside it before comparing colours.
+The generated images are in `docs/cnn_vision/<level>/` and explained in `README.md` → "What the CNN sees". The pictures below are occlusion maps, one panel per button: **red** means hiding that spot makes the button less likely, **blue** means it makes it more likely. The last panel does the same for how much reward the agent expects. All buttons share one scale, from -1 to 1, so colours can be compared between buttons and between levels. Only the last panel has its own.
 
 - **basic:** the decision to move depends on the monster's position.
 
@@ -168,7 +168,7 @@ The generated images are in `docs/cnn_vision/<level>/` and explained in `README.
 
   <img src="docs/cnn_vision/take_cover/occlusion.png" alt="Occlusion maps for take_cover" width="720">
 
-- **The collapsed deadly_corridor model:** outputs MOVE_FORWARD with P=1.000, and hiding any part of the frame barely changes it. The prediction above (that it would look at walls instead of enemies) turned out to be an understatement: it barely looks at anything. (This is the ~2M-step model from before the 2026-12-11 retrain, which also ended up never shooting. Its images are in `docs/cnn_vision/deadly_corridor_collapsed/`.)
+- **The collapsed deadly_corridor model:** with two enemies right in front of it, it outputs MOVE_FORWARD with P=0.997, and ATTACK stays at 0.00 wherever the patch goes. Nothing on screen makes it shoot. Only a patch right of center changes its choice, to TURN_RIGHT (up to 0.99). So the prediction above was right that enemies don't drive its choice. (This is a model with about 2.06M steps, from before the 2026-12-11 retrain, which also ended up never shooting.)
 
   <img src="docs/cnn_vision/deadly_corridor_collapsed/occlusion.png" alt="Occlusion maps for deadly_corridor_collapsed" width="720">
 
@@ -187,6 +187,8 @@ The generated images are in `docs/cnn_vision/<level>/` and explained in `README.
 The papers behind the rest of the project (PPO, the network, the memory, copying a person) are listed in `README.md` → "Research papers implemented here".
 
 ## Further reading, in order
+
+[`docs/reading_guide.html`](docs/reading_guide.html) covers every technique in the project, not only these pictures.
 
 1. Zeiler & Fergus 2014: the original; read §2.1 (deconvnet), §4 (visualizations) and §4.2 (occlusion).
 2. Greydanus et al. 2018: the same ideas applied to RL agents on pixel games, which is the closest match to this project.
