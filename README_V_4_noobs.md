@@ -107,6 +107,21 @@ The `health_gathering_supreme` agent does something similar: it walks towards th
 
 A stack of convolution layers that turns the 4 most recent stacked game frames into a decision. Click **Visualize Model** in the desktop UI (below) to render the real, currently-trained network for the selected scenario — no static picture is checked into the repo, it's regenerated from the actual saved model each time.
 
+### Watch it think
+
+You can also watch the network work while the agent plays, in a second window:
+
+<img src="docs/network_view/network_and_brain.jpg" width="900">
+
+- **As layers** (`python watch.py defend_the_line --network`, on the right in the picture): what the agent sees goes in on the left and passes from layer to layer to the buttons on the right. Every dot is a neuron, and in the first three layers every circle is a whole group of them. Bright means busy. The bright lines show what led to the button it pressed.
+- **As a brain** (`python watch.py defend_the_line --brain`, bottom left): the same neurons, placed in a brain you can turn with the mouse. The brain shape is only for looks.
+
+And you can film an agent learning. Here is `defend_the_center` with no training, 25,000 steps and 100,000 steps:
+
+<img src="docs/network_view/learning.jpg" width="900">
+
+The untrained one gives every button the same 25%, so it has no idea what to do. The trained ones have made up their minds.
+
 ## How you'd actually use it
 
 Easiest path — a small desktop UI:
@@ -115,6 +130,7 @@ Easiest path — a small desktop UI:
 ```
 Pick any of the 14 levels, tweak reward-bonus values if you want, hit Start Training / Watch Agent. Watching shows a large, smooth picture. The agent itself still sees only its own tiny one, so it plays exactly the same. More buttons:
 
+- **The box next to Watch Agent** — pick "Game + network" or "Game + brain" to see the network light up while the agent plays.
 - **Watch All...** — a "highlight reel": tick the levels you want (only ones with a trained model can be picked), say how many rounds each, and it plays them one after another in a game window, writing a one-line score for every round into the log. **Next Level** skips ahead, **Stop Watching** ends it. Fine to run while something is training.
 - **Auto-Train...** — same idea for training: tick some levels and it trains them one after another while you're away.
 
@@ -130,6 +146,8 @@ python train.py basic                     # or any other level name — never tw
 python train.py doom_E1M1                 # a real DOOM level
 python all_levels.py watch take_cover     # the one agent that plays 11 levels, on a level you pick
 python watch.py basic                     # separate terminal, see it actually play, live
+python watch.py basic --network           # the same, plus its network lighting up (or --brain)
+python make_network_video.py basic        # save that as a video, in videos/
 python watch_all.py --episodes 3          # watch every trained level, 3 rounds each, with a score table at the end
 tensorboard --logdir logs/tensorboard     # reward/loss curves over time
 python results.py                         # is each agent better than mashing buttons?
@@ -150,6 +168,8 @@ python ablation.py --scenario basic --timesteps 20000   # see "Future enhancemen
 - `ablation.py` — runs one level several times from scratch with different bonus settings and prints a table comparing them, using the "fair scorecard" from Future enhancement #1 below (already built)
 - `train_ui.py`'s "Visualize Model" button draws a picture of the network's architecture (layers/shapes) straight from the trained model, not part of training itself
 - `visualize_cnn_vision.py` — makes pictures of which parts of the screen the network pays attention to (see "What the CNN sees" in `README.md`)
+- `network_view.py`, `network_window.py`, `brain_window.py` and `brain_shape.py` — draw the network as layers or as a brain while the agent plays
+- `make_network_video.py` and `train_snapshots.py` — save that as a video, and train a new agent that keeps copies of itself, to film it learning
 - `record_human.py` and `copy_human.py` — play a level yourself, then teach a new agent to copy you
 - `results.py` — a table comparing each agent with players that have no skill at all
 - `tests/` — automatic checks for the training code: `python -m unittest discover -s tests -t .`. GitHub also runs them on every pull request
@@ -178,7 +198,7 @@ Every level except the full DOOM maps has now had at least one try. Two changes,
 
 ## Future enhancements (ideas on the shelf)
 
-Things that could make the agent learn better or make experimenting easier, in plain terms. Items 1, 2, 3, 10, 11, 12 and 13 are built. Item 4 is built with mixed results, item 6 is built and clearly helps, item 8 is built and solved one level, and items 5, 7 and 9 are partly built.
+Things that could make the agent learn better or make experimenting easier, in plain terms. Items 1, 2, 3 and 9 to 13 are built. Item 4 is built with mixed results, item 6 is built and clearly helps, item 8 is built and solved one level, and items 5 and 7 are partly built.
 
 1. **A fair scorecard. ✅ Built.** Right now the reward curve mixes the game's own score with the bonus points we add for hits, kills, exploring, etc. Change a bonus and the curve moves even if the agent plays exactly the same. Every training run now periodically plays a few test episodes with all bonuses switched off and records just the game's own score — like a standardised exam next to the homework marks (`training_utils.py`'s `UnshapedEvalCallback`, logged to TensorBoard and `logs/training_history.jsonl`).
 2. **A "try the knobs" script. ✅ Built.** Instead of guessing bonus values one run at a time, `ablation.py` runs the same level several times with different bonus settings and prints a table comparing them on the fair scorecard above (`python ablation.py --scenario <level>`). It has now run start-to-finish once (on `basic`) and works, but that first test couldn't show anything: `basic` has no bonuses to compare and the run was far too short to learn. Try it on a level that actually uses bonuses, with at least 100k steps.
@@ -195,7 +215,7 @@ Things that could make the agent learn better or make experimenting easier, in p
 6. **Show the network the HUD numbers directly. ✅ Built, and it clearly helps.** Add `_extra` to a level name (`python train.py health_gathering_extra`) and the network also gets its health, armor, ammo and weapon as numbers, plus markings showing where enemies and pickups are. That way it doesn't have to learn to read the on-screen digits from pixels. It beat the usual agent on all five levels where we compared them. On `defend_the_center` it scored about three times as much. We haven't tested the numbers and the markings separately, so we don't know which helps more.
 7. **Groundwork for the LLM planner idea. 🔧 Partly built.** `python watch.py defend_the_line --episodes 3 --record` now saves these notes and pictures while you watch. Nothing reads them yet. The idea: before putting an LLM anywhere near the controls, just log a short text description of the game state (health, ammo, enemies in view, how much has been explored) plus a screenshot about every second while an agent plays. That gives real data to test planner prompts against offline, with no risk to training.
 8. **Let a human show it the ropes first. ✅ Built, and it solved `my_way_home`:** three agents copied six minutes of a person playing, then practised, and now score 0.96 to 0.98 (the person: 0.97). That needed one more fix: exploring used to pay far more than reaching the goal, so agents wandered around instead. It didn't work for `deadly_corridor` and `predict_position` yet, where there was much less play to learn from. You play a level for 10–15 minutes (`record_human.py`), a new agent learns to press the buttons you pressed (`copy_human.py`), and *then* normal training takes over. Skips the long phase where the agent wanders into walls. You play under the agent's rules, one button at a time, so it can do everything you show it.
-9. **Housekeeping for experiments.** Short video clips of test episodes, a `--seed` option so runs are repeatable, and a simple results table. **The `--seed` part is built:** `python train.py basic --seed 0` (or the **Seed** box in the launcher) makes a fresh run repeatable — run it twice and the reward curves line up closely. Leave it blank for a random run. **The results table is built too:** `python results.py` shows each model's score next to players with no skill at all: one that does nothing, one that holds a single button, and one that mashes buttons at random. If a model can't beat those, it hasn't really learned. The videos aren't built yet.
+9. **Housekeeping for experiments. ✅ Built.** Short video clips of test episodes, a `--seed` option so runs are repeatable, and a simple results table. **The `--seed` part is built:** `python train.py basic --seed 0` (or the **Seed** box in the launcher) makes a fresh run repeatable — run it twice and the reward curves line up closely. Leave it blank for a random run. **The results table is built too:** `python results.py` shows each model's score next to players with no skill at all: one that does nothing, one that holds a single button, and one that mashes buttons at random. If a model can't beat those, it hasn't really learned. **And so are the videos:** `python make_network_video.py basic` films an agent together with its network.
 
 10. **Make training faster. ✅ Built.** Training runs several copies of the game side by side, but the copies used to spend most of their time *waiting* — like a team where everyone pauses for a few hundredths of a second before each move. The cause was Windows' default timer, which only ticks about 64 times a second, so even a tiny wait could last a whole tick. Each copy now asks Windows for a faster timer. In a short test on Basic, the same training run took 49 seconds instead of 136. Nothing to turn on.
 11. **Stop the startup freeze. ✅ Built.** Now and then a training run got stuck before it began, because two game copies starting at the same moment could pick the same secret name and get their messages mixed up. The copies now start one at a time. If one still gets stuck, training notices after 30 seconds and starts them all again.

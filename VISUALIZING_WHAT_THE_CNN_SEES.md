@@ -102,7 +102,7 @@ These were predictions, written before any images were made. For the first two l
 
 ## Tools
 
-Both scripts are in this repo.
+Both scripts are in this repo. To watch the whole network work live instead of studying one frame, use `python watch.py <level> --network` (README.md → "Usage").
 
 **The techniques** are in `visualize_cnn_diagnostics.py`: deconvnet reconstruction (incl. top-k strongest activations), occlusion sensitivity for each action's probability and the value estimate, and vanilla/guided saliency, for an SB3 NatureCNN `CnnPolicy`.
 

@@ -91,7 +91,7 @@ Scenarios with sufficient built-in reward (`basic` and its variants) leave every
 
 ### Policy architecture
 
-`train_ui.py`'s **Visualize Model** button renders the selected scenario's actual saved `CnnPolicy` actor branch (not a diagram of the code) via `visualtorch` — NatureCNN feature extractor feeding into PPO's action head, output written to the gitignored `viz_renders/`. The action count varies per scenario (4 for `basic`, 8 for `deadly_corridor`, 20 for full levels); the CNN trunk is the same. (`basic_audio` is the one exception to the pure-CNN setup — its policy is SB3's `MultiInputPolicy` over a screen+audio dict.)
+To see the network at work while it plays, use `watch.py --network` or `--brain` (see Usage). `train_ui.py`'s **Visualize Model** button renders the selected scenario's actual saved `CnnPolicy` actor branch (not a diagram of the code) via `visualtorch` — NatureCNN feature extractor feeding into PPO's action head, output written to the gitignored `viz_renders/`. The action count varies per scenario (4 for `basic`, 8 for `deadly_corridor`, 20 for full levels); the CNN trunk is the same. (`basic_audio` is the one exception to the pure-CNN setup — its policy is SB3's `MultiInputPolicy` over a screen+audio dict.)
 
 ### What the agent sees
 
@@ -418,7 +418,28 @@ python watch.py defend_the_line --brain        # the same, drawn as a brain
 
 `--brain` draws the same neurons and bright lines as a brain that you can turn with the mouse. The grey brain, and where each layer sits in it, are for looks only.
 
-The picture you see comes from a second copy of the game with the same seed and actions, drawn on every tic at 1024x768, or smaller if your screen needs it. The agent still sees its own small picture, so it plays the same. This is the default here, in the UI and in `watch_all.py`, on every level except `basic_audio`.
+The `defend_the_line_extra` agent firing, with the brain below the game and its network on the right:
+
+<img src="docs/network_view/network_and_brain.jpg" width="900">
+
+Save that as a video (`videos/<level>.mp4`):
+
+```powershell
+python make_network_video.py defend_the_line_extra
+```
+
+Or film an agent learning: `train_snapshots.py` trains a new one from scratch and keeps copies on the way, and `--models` shows them side by side. Your saved models aren't touched:
+
+```powershell
+python train_snapshots.py defend_the_center_extra --keep 25000 --timesteps 100000
+python make_network_video.py defend_the_center_extra --models models/snapshots/defend_the_center_extra/0.zip models/snapshots/defend_the_center_extra/25000.zip models/snapshots/defend_the_center_extra/100000.zip
+```
+
+<img src="docs/network_view/learning.jpg" width="900">
+
+The untrained agent on the left gives every button the same 25% and does nothing. After 25,000 steps it turns to look for monsters, and after 100,000 it's surer of its choice.
+
+The large game picture you see when watching comes from a second copy of the game with the same seed and actions, drawn on every tic at 1024x768, or smaller if your screen needs it. The agent still sees its own small picture, so it plays the same. This is the default here, in the UI and in `watch_all.py`, on every level except `basic_audio`.
 
 Each episode prints a one-line score, e.g. `[episode 2/3] reward 357.0 (shaped) | kills 13 (credited 13) | hits 17 | dmg taken 105 | cells 2`.
 
@@ -512,17 +533,22 @@ levels.py                         Every level in one record each: game, rewards,
 train.py                          Trains one level: python train.py <level>
 watch.py                          Watches one level live, reloading its model
                                    before each episode (--episodes N to stop)
-network_view.py                   watch.py --network and --brain: reads the network while it plays
+network_view.py                   watch.py --network and --brain: reads the network
+                                   while it plays
 network_window.py                 The window that draws it layer by layer
-make_network_video.py             Films agents and their networks, one or several side by side
-train_snapshots.py                Trains a new agent and keeps copies on the way, to film it learning
-brain_window.py, brain_shape.py   The window that draws it as a brain, and where each neuron sits
+brain_window.py, brain_shape.py   The window that draws it as a brain, and where
+                                   each neuron sits
+make_network_video.py             Films agents and their networks, one or several
+                                   side by side (videos/, gitignored)
+train_snapshots.py                Trains a new agent and keeps copies on the way,
+                                   to film it learning (models/snapshots/, gitignored)
 watch_all.py                      Watch playlist: every trained level in turn,
                                    N episodes each, summary table at the end
 ui_window.py                      UI layout: menu, buttons, fields, log pane
 ui_actions.py                     What each UI button does (launch, stop, queues)
 train_ui.py                       Starting point of the Tkinter UI — all 14 levels,
                                    reward knobs, train/watch/visualize/exp/imp,
+                                   network or brain while watching,
                                    Auto-Train and Watch All playlists
 model_io.py                       Export/import logic: metadata embedded in
                                    the SB3 zip, scenario-tag validation,
@@ -542,7 +568,8 @@ envs/launch.py                    Starts game engines one at a time, with a
 tests/                            Tests for the training code, game launching,
                                    levels, rewards, reward normalization, memory,
                                    learning from recordings, extra
-                                   inputs and the UI's buttons
+                                   inputs, the network view, its videos and the
+                                   UI's buttons
 ablation.py                       Reward-shaping ablation harness: runs one
                                    scenario from scratch per named knob set,
                                    short fixed-seed budget, compares on the
@@ -562,8 +589,9 @@ docs/guide/                       Its pictures, made by make_guide_pictures.py
 all_levels.py                     One agent for all 11 screen levels: train,
                                    score, watch
 trajectory_log.py                 What watch.py --record saves
-docs/cnn_vision/                  Committed output of the above, shown in
-                                   the "What the CNN sees" section
+docs/cnn_vision/                  Committed output of visualize_cnn_vision.py, shown
+                                   in the "What the CNN sees" section
+docs/network_view/                The two pictures of the network view above
 viz_renders/                      Gitignored output of train_ui.py's
                                    Visualize Model button (regenerated on click)
 setup_env.sh / setup_env.bat      Bootstrap .venv + pip install from scratch
@@ -653,7 +681,7 @@ The 2231 model is the saved one. Don't resume a model from before this change: i
 - **ViZDoom crashes at 1280x960 and 1600x1200.** With version 1.3.0 on this machine, `DoomGame.init()` ends the whole process at those sizes, with no Python error. Watching uses at most 1024x768 (`envs/hd_view.py`).
 - **Stopping mid-save could destroy the only checkpoint, and a collapsed policy overwrote the good one (fixed 2026-12-15).** Saves are now atomic, and `models/best/` keeps the best-scoring model separately.
 
-## Future enhancements (1-3 and 10-13 done; 4, 6 and 8 built, 5, 7 and 9 partly built)
+## Future enhancements (1-3 and 9-13 done; 4, 6 and 8 built, 5 and 7 partly built)
 
 Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Future enhancements" for the fuller reasoning behind each.
 
@@ -667,7 +695,7 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 6 | **Game-variable HUD vector alongside pixels** — **built, clear gain on all five levels compared**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage and Status) | Stops the CNN having to learn to read on-screen numbers |
 | 7 | **Option B groundwork: log text state summaries + screenshots** — **recording built**: `watch.py --record` saves health, ammo, position, recent actions, what's on screen and a picture every second, to `logs/trajectories/`. Not built yet: trying a local language model on them | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Learn from a human first** — **built, solved `my_way_home`**: six minutes of a person's play, then 300k steps of training (see Status). It didn't work on `deadly_corridor` (14 rounds) or `predict_position` (10 hits), where the copies only ran forward or did nothing. `record_human.py` (you play), `copy_human.py` (a new agent learns to press your buttons), then `train.py <level> --from-human` | Skips the random-wandering phase; most useful where the goal is hard to find by chance, like `my_way_home` |
-| 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), ~~results table~~ (**done**: `results.py`) | Keeps many experiments comparable |
+| 9 | **Experiment hygiene** — ~~episode videos~~ (**done**: `make_network_video.py`, run by hand rather than after each eval), ~~`--seed` flag~~ (**done**), ~~results table~~ (**done**: `results.py`) | Keeps many experiments comparable |
 | 10 | ~~**Fix multi-worker stalls**~~ — done with a 1 ms Windows timer; a fresh benchmark confirmed `N_ENVS = 12` (14 didn't fit in memory) | About 2.8x faster training on `basic` |
 | 11 | ~~**Fix the multi-worker startup freeze**~~ — **done**: engines launch one at a time, with a timeout and automatic restart | A multi-worker run could hang before its first step |
 | 12 | ~~**Seed the unshaped eval**~~ — **done** | Makes scores comparable between checkpoints and runs |
