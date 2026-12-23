@@ -11,6 +11,7 @@ from unittest import mock
 
 import ui_actions
 from levels import LEVELS
+from ui_actions import DRAWINGS
 from ui_window import TrainingLauncher
 
 QUICK = ["-c", "print('script ran')"]
@@ -92,6 +93,15 @@ class ButtonTest(unittest.TestCase):
         self.wait_until(lambda: not self.app.watch_all_active)
         self.assertIn("[watch] script ran\n", self.log())
         self.assertEqual(str(self.app.watch_button["state"]), "normal")
+
+    def test_drawing_adds_its_flag(self):
+        for drawing, flags in DRAWINGS.items():
+            with self.subTest(drawing), mock.patch.object(self.app, "_launch", return_value=None) as launch:
+                self.app.drawing_var.set(drawing)
+                self.app.watch_button.configure(state="normal")
+                self.app.watch_button.invoke()
+                command = launch.call_args.args[0]
+                self.assertEqual([f for f in command if f in ("--network", "--brain")], flags)
 
     def test_ablation_command(self):
         with mock.patch.object(self.app, "_launch", return_value=None) as launch:

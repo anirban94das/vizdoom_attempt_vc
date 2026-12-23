@@ -99,7 +99,7 @@ One agent can also play all 11 screen levels. `train` keeps `defend_the_line` as
 (`--hold-out ""` trains on all 11) and continues from the saved agent if there is one; give a new
 file with `--model` to start fresh:
 ```powershell
-python all_levels.py train --seed 0
+python all_levels.py train --seed 0 --model models/latest/my_all_levels.zip  # a fresh agent
 python all_levels.py score
 python all_levels.py watch defend_the_line
 ```
@@ -170,6 +170,14 @@ The picture is large and smooth, except on `basic_audio`. That takes a second co
 game, so if your computer struggles, go back to the small picture:
 ```powershell
 python watch.py health_gathering --no-hd
+```
+
+To also see the agent's network light up while it plays, in a second window (in the UI: the
+"Game only" box next to Watch Agent). `--network` draws it layer by layer, `--brain` as a brain that
+you can turn with the mouse:
+```powershell
+python watch.py defend_the_line --network
+python watch.py defend_the_line --brain
 ```
 
 To also save what the agent sees and does, about once a second, to `logs/trajectories/`:
