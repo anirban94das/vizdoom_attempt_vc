@@ -65,6 +65,13 @@ CHILD_ENV = {**os.environ, "PYTHONUNBUFFERED": "1"}
 # ephemeral — regenerated on click) rather than the repo root.
 VIZ_RENDERS_DIR = PROJECT_ROOT / "viz_renders"
 
+# The box next to Watch Agent: what to draw while watching, and the watch.py flags for it.
+DRAWINGS = {
+    "Game only": [],
+    "Game + network": ["--network"],
+    "Game + brain": ["--brain"],
+}
+
 
 def resolve_python() -> str:
     """Prefer this project's .venv interpreter over whatever launched the UI."""
@@ -416,8 +423,7 @@ class ButtonActions:
 
         level = level or self.level_var.get()
         command = [self.python_exe, *LEVELS[level].watch_command, *(extra_args or [])]
-        if self.brain_var.get():
-            command.append("--brain")
+        command += DRAWINGS[self.drawing_var.get()]
         self.watch_process = self._launch(command, self._on_watch_process_done, prefix="[watch] ")
 
         self.stop_watch_button.configure(state="normal")

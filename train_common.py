@@ -338,7 +338,7 @@ def run_watch(
     n_stack: int = FRAMES_STACKED,
     max_episodes: int | None = None,
     summary_path: str | Path | None = None,
-    brain=None,
+    network=None,
 ) -> None:
     """The whole watch loop: single visible env (DummyVecEnv, its own window),
     reload the scenario's fixed model file before every episode so behavior
@@ -350,7 +350,7 @@ def run_watch(
     the window and returns, which is what lets watch_all.py / train_ui.py's
     "Watch All..." step through levels.
 
-    brain: a brain_view.BrainView, to also draw the network while it plays."""
+    network: a network_view.NetworkView, to also draw the network while it plays."""
     if max_episodes is not None and max_episodes < 1:
         raise ValueError(f"--episodes must be >= 1, got {max_episodes}")
 
@@ -371,8 +371,8 @@ def run_watch(
                 )
             print(f"Loading {model_path}", flush=True)
             model = load_agent(model_path, env=vec_env, device="cuda")
-            if brain is not None:
-                model = brain.follow(model, vec_env)
+            if network is not None:
+                model = network.follow(model, vec_env)
 
             # At the speed a person would play it.
             ep_reward, stats = play_episode(model, vec_env, step_seconds=STEP_SECONDS)
@@ -402,6 +402,6 @@ def run_watch(
         if summary_path is not None:
             Path(summary_path).write_text(json.dumps(summary), encoding="utf-8")
     finally:
-        if brain is not None:
-            brain.close()
+        if network is not None:
+            network.close()
         vec_env.close()

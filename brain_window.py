@@ -1,6 +1,6 @@
 """The window of watch.py --brain: draws the agent's network as a brain.
 
-Runs in a process of its own (started by brain_view.py), so no PyTorch here.
+Runs in a process of its own (started by network_view.py), so no PyTorch here.
 Every step brings what each layer put out; the window plays that as a wave from
 the eyes to the buttons, and lets it fade until the next one.
 
@@ -13,16 +13,12 @@ each layer sits in it (brain_shape.py), and the speed of the wave.
 Drag with the mouse to turn it.
 """
 
-import ctypes
-import os
-import sys
-import time
-
 import cv2
 import numpy as np
 import pygame
 
 import brain_shape
+from network_window import frames_seen
 
 BACKGROUND = np.array([7, 8, 16], np.float32)
 TISSUE = np.array([88, 100, 140], np.float32)
@@ -46,7 +42,6 @@ SENSE_DOTS = 128  # a step of sound has thousands of samples; draw the loudest p
 WAVE_SECONDS = 0.07  # from the eyes to the buttons; a step takes 0.11
 GLIDE_SECONDS = 0.035  # how quickly a dot moves to its new brightness
 PANEL = 178  # pixels at the bottom for the eyes and the buttons
-FPS = 30
 
 
 def turned(points: np.ndarray, yaw: float, pitch: float) -> np.ndarray:
@@ -253,23 +248,9 @@ VALUE_BALL = _rng.normal(size=(500, 3))
 VALUE_BALL *= 0.075 / np.linalg.norm(VALUE_BALL, axis=1, keepdims=True) * _rng.uniform(0.2, 1, (500, 1))
 
 
-def frames_seen(screen: np.ndarray, extra: bool) -> list[np.ndarray]:
-    """The agent's input as color pictures, oldest first. With the extra inputs
-    every second channel marks objects: danger in red, useful things in green."""
-    channels = np.moveaxis(screen, -1, 0)
-    if not extra:
-        return [np.dstack([gray] * 3) for gray in channels]
-    pictures = []
-    for gray, marks in zip(channels[::2], channels[1::2]):
-        picture = np.dstack([gray] * 3).astype(np.float32)
-        picture[marks == 255] = picture[marks == 255] * 0.5 + np.array([127, 20, 20])
-        picture[marks == 128] = picture[marks == 128] * 0.5 + np.array([20, 110, 40])
-        pictures.append(picture.astype(np.uint8))
-    return pictures
-
-
 class Window:
-    def __init__(self, title: str, buttons: list[str], shapes: dict, size: tuple[int, int]):
+    def __init__(self, title: str, buttons: list[str], shapes: dict, wires: list[tuple], size: tuple[int, int]):
+        """wires: not drawn here, only in network_window.py."""
         self.title, self.buttons = title, buttons
         self.width, self.height = size
         pygame.display.init()  # not pygame.init(), which would also open the sound device
@@ -406,26 +387,3 @@ class Window:
                 stem = turned(np.array([[-0.36, -0.92, 0.0]]), yaw, pitch)
                 x, bottom = self.brain._on_screen(stem)
                 self._cable([(x[0], bottom[0]), (left - 24, self.brain.height), (left - 8, y + row // 2)], red, now)
-
-
-def run_window(pipe, title, buttons, shapes, position, size) -> None:
-    """The whole life of the window process. pipe: we ask for a step by sending
-    anything, and get one back when the agent makes its next choice."""
-    if sys.platform == "win32":
-        ctypes.windll.user32.SetProcessDPIAware()  # real pixels, like envs/hd_view.py
-    os.environ["SDL_VIDEO_WINDOW_POS"] = f"{position[0]},{position[1]}"
-    cv2.setNumThreads(2)  # leave the processor to the game
-    window = Window(title, buttons, shapes, size)
-    clock = pygame.time.Clock()
-    try:
-        pipe.send("ready")
-        while window.handle_events():
-            if pipe.poll():
-                window.receive(pipe.recv(), time.perf_counter())
-                pipe.send("ready")
-            window.draw(time.perf_counter())
-            clock.tick(FPS)
-    except (EOFError, OSError):
-        pass  # the watching process ended
-    pipe.close()
-    pygame.quit()

@@ -1,12 +1,13 @@
-"""The agent's network drawn as a living brain, next to the game: watch.py --brain.
+"""The agent's network, drawn live next to the game: watch.py --network or --brain.
 
 Two parts, so that drawing never slows the game down:
 
-- this file, in the watching process: BrainView stands in for the model. On every
+- this file, in the watching process: NetworkView stands in for the model. On every
   step it lets the model choose as usual, reads what every layer put out while it did
   (forward hooks), works out which neurons led to the chosen button (trace), and
   sends that to the window.
-- brain_window.py, in a process of its own: draws it.
+- network_window.py (layers of circles joined by lines) or brain_window.py (the same
+  neurons placed in a brain), in a process of its own: draws it.
 
 The network is only read, never changed, so the agent plays exactly as without this.
 """
@@ -17,14 +18,17 @@ import os
 import numpy as np
 import torch
 
-from brain_window import run_window
+import brain_window
+import network_window
 from envs.actions import action_names
 from envs.hd_view import screen_size
 from game_workers import light_start
+from network_window import run_window
 
 THREADS_FROM_BUTTON = 8  # neurons followed back from the button
 THREADS_PER_NEURON = 2
 THREADS_PER_LAYER = 24
+WIRES_PER_NEURON = {"summary": 1, "memory": 2, "buttons": 10}  # lines always drawn into each; the rest get 4
 
 
 def find_layers(policy) -> dict[str, torch.nn.Module]:
@@ -54,6 +58,57 @@ def _strongest(pushes: np.ndarray, count: int) -> np.ndarray:
     return best[pushes[best] > 0]
 
 
+def _weights(module) -> np.ndarray:
+    return module.weight.detach().cpu().numpy()
+
+
+def _thinking(policy) -> list[torch.nn.Linear]:
+    return [m for m in policy.mlp_extractor.policy_net if isinstance(m, torch.nn.Linear)]
+
+
+def _after_eye(policy) -> list[str]:
+    """What the first layer after the features reads, in order."""
+    several = getattr(policy.pi_features_extractor, "extractors", None)
+    if several is None:
+        return ["summary"]
+    return ["summary" if name == "screen" else "senses" for name in several]
+
+
+def strongest_wires(policy, shapes: dict[str, tuple[int, ...]]) -> list[tuple]:
+    """The heaviest connections into each neuron, whatever the game shows. Same form
+    as trace. A filter counts as one, and is given by the number of its first neuron."""
+    features = policy.pi_features_extractor
+    several = getattr(features, "extractors", None)
+    eye = several["screen"] if several is not None else features
+    first = {name: int(np.prod(shape[1:])) for name, shape in shapes.items()}  # neurons per filter
+    found = []
+
+    def connect(names, above, strength):
+        """strength: (filters or neurons above, the same below)."""
+        source = np.concatenate([np.full(shapes[name][0], i) for i, name in enumerate(names)])
+        number = np.concatenate([np.arange(shapes[name][0]) * first[name] for name in names])
+        best = np.argsort(-strength, axis=1)[:, :WIRES_PER_NEURON.get(above, 4)]
+        end = np.repeat(np.arange(len(strength)) * first[above], best.shape[1])
+        for i, name in enumerate(names):
+            mine = source[best.ravel()] == i
+            found.append((name, number[best.ravel()[mine]], above, end[mine]))
+
+    connect(["conv1"], "conv2", np.linalg.norm(_weights(eye.cnn[2]), axis=(2, 3)))
+    connect(["conv2"], "conv3", np.linalg.norm(_weights(eye.cnn[4]), axis=(2, 3)))
+    into_summary = _weights(eye.linear[0]).reshape(shapes["summary"][0], shapes["conv3"][0], -1)
+    connect(["conv3"], "summary", np.linalg.norm(into_summary, axis=2))
+    below = _after_eye(policy)
+    if "memory" in shapes:
+        gates = policy.lstm_actor.weight_ih_l0.detach().cpu().numpy()  # an LSTM neuron has four
+        connect(below, "memory", np.linalg.norm(gates.reshape(4, shapes["memory"][0], -1), axis=0))
+        below = ["memory"]
+    for i, layer in enumerate(_thinking(policy), 1):
+        connect(below, f"thought{i}", np.abs(_weights(layer)))
+        below = [f"thought{i}"]
+    connect(below, "buttons", np.abs(_weights(policy.action_net)))
+    return found
+
+
 def trace(policy, values: dict[str, np.ndarray], action: int) -> list[tuple]:
     """Which neurons led to this button? Follows it back, layer by layer.
 
@@ -62,24 +117,12 @@ def trace(policy, values: dict[str, np.ndarray], action: int) -> list[tuple]:
     to the first layer. Returns (layer, neurons, next layer, neurons) per hop.
 
     Stops at an LSTM: its gates multiply signals, so one push can't be split off."""
-    def weight(module):
-        return module.weight.detach().cpu().numpy()
-
-    buttons = weight(policy.action_net)
+    buttons = _weights(policy.action_net)
     # Only being pushed harder than the other buttons gets a button chosen.
     ahead = buttons[action] - buttons.mean(0)
-    thoughts = [m for m in policy.mlp_extractor.policy_net if isinstance(m, torch.nn.Linear)]
-    if "memory" in values:
-        chosen = _strongest(ahead * values["memory"], THREADS_FROM_BUTTON)
-        return [("memory", chosen, "buttons", np.full(len(chosen), action))]
-
+    thoughts = _thinking(policy)
+    inputs = ["memory"] if "memory" in values else _after_eye(policy)
     hops = []
-    # What each fully connected layer reads: the names and the outputs, in order.
-    features = policy.pi_features_extractor
-    several = getattr(features, "extractors", None)
-    inputs = ["summary"]
-    if several is not None:
-        inputs = ["summary" if name == "screen" else "senses" for name in several]
 
     def one_hop(names, rows, above, neurons):
         """rows: weights into each of the neurons in the layer above."""
@@ -104,15 +147,19 @@ def trace(policy, values: dict[str, np.ndarray], action: int) -> list[tuple]:
         one_hop([name], rows, above, neurons)
         above, neurons = name, reached(name)
         # A Tanh neuron can matter by being negative; then look for what made it so.
-        rows = weight(thoughts[i - 1])[neurons] * np.sign(values[name][neurons])[:, None]
+        rows = _weights(thoughts[i - 1])[neurons] * np.sign(values[name][neurons])[:, None]
     one_hop(inputs, rows, above, neurons)
+    if "memory" in values:
+        return hops
 
+    features = policy.pi_features_extractor
+    several = getattr(features, "extractors", None)
     eye = several["screen"] if several is not None else features
     neurons = reached("summary")
-    one_hop(["conv3"], weight(eye.linear[0])[neurons], "summary", neurons)
+    one_hop(["conv3"], _weights(eye.linear[0])[neurons], "summary", neurons)
     for above, below, conv in (("conv3", "conv2", eye.cnn[4]), ("conv2", "conv1", eye.cnn[2])):
         found = []
-        size, step, kernels = conv.kernel_size[0], conv.stride[0], weight(conv)
+        size, step, kernels = conv.kernel_size[0], conv.stride[0], _weights(conv)
         for neuron in reached(above):
             channel, row, column = np.unravel_index(neuron, values[above].shape)
             top, left = row * step, column * step
@@ -125,11 +172,12 @@ def trace(policy, values: dict[str, np.ndarray], action: int) -> list[tuple]:
     return hops
 
 
-class BrainView:
+class NetworkView:
     """Opens the window at the first follow(). Closing the window only ends the
     drawing; the agent plays on."""
 
-    def __init__(self, title: str, position: tuple[int, int], size: tuple[int, int]):
+    def __init__(self, title: str, position: tuple[int, int], size: tuple[int, int], as_brain: bool = False):
+        self.window_class = (brain_window if as_brain else network_window).Window
         self.title, self.position, self.size = title, position, size
         self._pipe = self._process = None
 
@@ -138,9 +186,9 @@ class BrainView:
         names = [name or "NOTHING" for name in action_names(vec_env.envs[0])]
         return WatchedModel(model, names, self)
 
-    def show(self, names: list[str], step: dict) -> None:
+    def show(self, policy, names: list[str], step: dict) -> None:
         if self._process is None:
-            self._open(names, step["values"])
+            self._open(policy, names, step["values"])
         if self._pipe is None:
             return
         try:
@@ -149,17 +197,17 @@ class BrainView:
                 self._pipe.recv()
                 self._pipe.send(step)
         except (EOFError, OSError):
-            print("Brain window closed; the agent plays on.", flush=True)
+            print("Network window closed; the agent plays on.", flush=True)
             self._pipe = None
 
-    def _open(self, names, values) -> None:
+    def _open(self, policy, names, values) -> None:
         context = multiprocessing.get_context("spawn")
         self._pipe, theirs = context.Pipe()
         shapes = {name: value.shape for name, value in values.items()}
         with light_start():  # it doesn't need PyTorch
             self._process = context.Process(
                 target=run_window,
-                args=(theirs, self.title, names, shapes, self.position, self.size),
+                args=(theirs, self.window_class, self.title, names, shapes, strongest_wires(policy, shapes), self.position, self.size),
                 daemon=True,
             )
             self._process.start()
@@ -175,19 +223,19 @@ class BrainView:
             self._process.join()
 
 
-def brain_beside_game(title: str) -> tuple[BrainView, int]:
-    """A brain window for the right side of the screen, and its width. Also makes
+def network_beside_game(title: str, as_brain: bool) -> tuple[NetworkView, int]:
+    """A network window for the right side of the screen, and its width. Also makes
     the game's window, which must not be open yet, start at the left."""
     screen_width, screen_height = screen_size()
     width = min(900, max(640, screen_width - 1024))  # 1024: the widest game picture
     height = min(900, screen_height - 100)
     top = 40  # room for the title bar
     os.environ["SDL_VIDEO_WINDOW_POS"] = f"0,{top}"
-    return BrainView(title, (screen_width - width, top), (width, height)), width
+    return NetworkView(title, (screen_width - width, top), (width, height), as_brain), width
 
 
 class WatchedModel:
-    def __init__(self, model, names: list[str], view: BrainView):
+    def __init__(self, model, names: list[str], view: NetworkView):
         self.model, self.names, self.view = model, names, view
         self._values: dict[str, np.ndarray] = {}
         self._features = None
@@ -210,7 +258,7 @@ class WatchedModel:
         if not self.view.closed:
             values = dict(self._values)
             screen = obs["screen"] if isinstance(obs, dict) else obs
-            self.view.show(self.names, {
+            self.view.show(self.model.policy, self.names, {
                 "values": values,
                 "threads": trace(self.model.policy, values, int(action[0])),
                 "screen": screen[0],

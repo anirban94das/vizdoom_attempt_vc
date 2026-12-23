@@ -410,10 +410,13 @@ python watch.py doom_E1M1 --skill 3
 python watch.py defend_the_line --episodes 3   # stop after N episodes
 python watch.py defend_the_line --episodes 3 --record   # also save what it sees, see below
 python watch.py health_gathering --no-hd       # small picture, for a slower computer
-python watch.py defend_the_line --brain        # also draw its network as a brain, see below
+python watch.py defend_the_line --network      # also draw its network, see below
+python watch.py defend_the_line --brain        # the same, drawn as a brain
 ```
 
-`--brain` (the "Brain" box in the UI) opens a second window with the agent's network drawn as a brain. Every colored dot is one neuron, as bright as what it just put out; each button is a patch of dots, as bright as its probability. The threads run from the pixels that mattered to the button it pressed: a neuron pushes the next one by its output times the weight between them, and the threads follow the hardest pushes back from the button. Agents with a memory only get threads from the memory to the button. The grey brain, and where each layer sits in it, are for looks only.
+`--network` opens a second window with the agent's network, layer by layer, from the frames it sees on the left to the buttons on the right (in the UI: the "Game only" box next to Watch Agent). A big circle in the first three layers is one filter, with a small picture of its neurons inside; a dot in the other layers is one neuron, as bright as what it just put out; a button is as bright as its probability. The thin lines are each circle's strongest connections (there are too many to draw them all). The bright lines run from the pixels that mattered to the button it pressed: a neuron pushes the next one by its output times the weight between them, and the lines follow the hardest pushes back from the button. For agents with a memory they start at the memory.
+
+`--brain` draws the same neurons and bright lines as a brain that you can turn with the mouse. The grey brain, and where each layer sits in it, are for looks only.
 
 The picture you see comes from a second copy of the game with the same seed and actions, drawn on every tic at 1024x768, or smaller if your screen needs it. The agent still sees its own small picture, so it plays the same. This is the default here, in the UI and in `watch_all.py`, on every level except `basic_audio`.
 
@@ -509,8 +512,9 @@ levels.py                         Every level in one record each: game, rewards,
 train.py                          Trains one level: python train.py <level>
 watch.py                          Watches one level live, reloading its model
                                    before each episode (--episodes N to stop)
-brain_view.py                     watch.py --brain: reads the network while it plays
-brain_window.py, brain_shape.py   The window that draws it, and where each neuron sits
+network_view.py                   watch.py --network and --brain: reads the network while it plays
+network_window.py                 The window that draws it layer by layer
+brain_window.py, brain_shape.py   The window that draws it as a brain, and where each neuron sits
 watch_all.py                      Watch playlist: every trained level in turn,
                                    N episodes each, summary table at the end
 ui_window.py                      UI layout: menu, buttons, fields, log pane
