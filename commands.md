@@ -197,6 +197,14 @@ To also save what the agent sees and does, about once a second, to `logs/traject
 python watch.py defend_the_line --episodes 3 --record
 ```
 
+Then ask a small local language model what it would order at each moment, and
+how long it takes (needs Ollama, or LM Studio with `--url http://localhost:1234/v1`):
+```powershell
+ollama pull qwen2.5:1.5b
+python llm_planner.py --model qwen2.5:1.5b    # the newest recording
+python llm_planner.py --rules-only            # no model, only the simple rules
+```
+
 To play every level that has a trained model, one after another, and print a final
 score table:
 ```powershell
