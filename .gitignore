@@ -21,3 +21,6 @@ output.log
 
 # watch.py --record (trajectory_log.py)
 logs/trajectories/
+
+# Recorded videos of the agents (large; keep out of git)
+*.mp4

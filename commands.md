@@ -231,6 +231,9 @@ python visualize_cnn_vision.py --scenario deadly_corridor --technique actions --
 # Take the pictures in docs/reading_guide.html again (all levels, or the ones you name)
 python make_guide_pictures.py
 
+# Which neurons shoot and which move? Switches them off to find out (about a minute)
+python find_neurons.py
+
 # Compare reward-shaping settings with short training runs from scratch
 # (never touches models/latest/)
 python ablation.py --scenario deadly_corridor --timesteps 20000

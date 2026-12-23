@@ -5,10 +5,12 @@ second time at 640x480, like HdView, because a sharper picture would change
 what the agent sees. For each level it saves:
 
     <level>.jpg        the game at that moment
+    <level>_sees.png   the newest small gray picture the agent gets
     <level>_heat.jpg   which spots the agent's choice depends on
                        (levels whose agent gets only the screen)
 
-and for INSIDE_LEVEL also what goes into the network and what each of its
+for ZOOMS a close-up of one thing, as you see it (_zoom_you) and as the agent
+does (_zoom_it), and for INSIDE_LEVEL also what goes into the network and what each of its
 layers puts out. moments.json holds every agent's probabilities.
 
     python make_guide_pictures.py                  # all, about a minute
@@ -56,6 +58,17 @@ MOMENTS = {
     "doom_E1M1": (2, 0),
     "doom_MAP01": (2, 0),  # no saved agent: it stands still
 }
+
+
+# Level -> middle (x, y) of the close-up in the 640x480 picture, from the game's
+# own object list at that moment: a monster, a fireball, the armor, a medkit.
+ZOOMS = {
+    "predict_position": (442, 246),
+    "take_cover": (102, 253),
+    "my_way_home": (323, 266),
+    "health_gathering": (299, 329),
+}
+ZOOM_SIZE = (120, 90)
 
 
 def play(level, model, seed: int, steps: set[int]):
@@ -117,6 +130,14 @@ def heat_picture(diag, frame01: torch.Tensor, picture: np.ndarray, choice: int) 
     return (255 * (gray * (1 - strength) + colors[..., :3] * strength)).astype(np.uint8)
 
 
+def save_zoom(name: str, picture: np.ndarray, small: np.ndarray) -> None:
+    (x, y), (w, h) = ZOOMS[name], ZOOM_SIZE
+    cut = np.s_[y - h // 2:y + h // 2, x - w // 2:x + w // 2]
+    stretched = cv2.resize(small, picture.shape[1::-1], interpolation=cv2.INTER_NEAREST)
+    for who, view in (("you", picture), ("it", stretched)):
+        save(f"{name}_zoom_{who}.png", cv2.resize(view[cut], (480, 360), interpolation=cv2.INTER_NEAREST))
+
+
 def tiles(maps: np.ndarray, columns: int, size: int, gap: int = 4) -> np.ndarray:
     """(n, h, w) layer outputs -> one gray sheet, each map scaled to its own maximum."""
     rows = -(-len(maps) // columns)
@@ -160,6 +181,11 @@ def main() -> None:
         name = key.removesuffix("_extra")
         for _, picture, obs, names in play(level, model, seed, {step}):
             save(f"{name}.jpg", picture)
+            screens = obs["screen"][0] if isinstance(obs, dict) else obs[0]
+            small = screens[:, :, -2 if level.extra_inputs else -1]
+            save(f"{name}_sees.png", cv2.resize(small, (336, 336), interpolation=cv2.INTER_NEAREST))
+            if name in ZOOMS:
+                save_zoom(name, picture, small)
             if model is None:
                 print(f"{name}: no saved agent, picture only", flush=True)
                 continue
