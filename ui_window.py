@@ -9,7 +9,7 @@ from tkinter import ttk
 
 from levels import LEVELS
 from reward_settings import REWARD_SETTINGS
-from ui_actions import ButtonActions
+from ui_actions import DRAWINGS, ButtonActions
 
 # Reward-shaping fields per row in the window.
 KNOBS_PER_ROW = 5
@@ -67,7 +67,7 @@ class TrainingLauncher(ButtonActions, tk.Tk):
         super().__init__()
         self.title("ViZDoom Training Launcher")
         # Wide enough for the full top-row button set (incl. Export/Import).
-        self.geometry("1280x600")
+        self.geometry("1410x600")
 
         self._init_state()
         self._build_menu()
@@ -122,6 +122,18 @@ class TrainingLauncher(ButtonActions, tk.Tk):
 
         self.watch_button = ttk.Button(top, text="Watch Agent", command=self._start_watching)
         self.watch_button.pack(side="left", padx=(16, 4))
+
+        # Also used by Watch All.
+        self.drawing_var = tk.StringVar(value="Game only")
+        drawing_box = ttk.Combobox(
+            top, textvariable=self.drawing_var, values=list(DRAWINGS), state="readonly", width=14
+        )
+        drawing_box.pack(side="left", padx=4)
+        Tooltip(
+            drawing_box,
+            "While watching, also draw the agent's network in a second window, as layers joined "
+            "by lines or as a brain. Bright lines show what led to the chosen button.",
+        )
 
         self.stop_watch_button = ttk.Button(
             top, text="Stop Watching", command=self._stop_watching, state="disabled"

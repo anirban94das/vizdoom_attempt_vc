@@ -172,6 +172,14 @@ game, so if your computer struggles, go back to the small picture:
 python watch.py health_gathering --no-hd
 ```
 
+To also see the agent's network light up while it plays, in a second window (in the UI: the
+"Game only" box next to Watch Agent). `--network` draws it layer by layer, `--brain` as a brain that
+you can turn with the mouse:
+```powershell
+python watch.py defend_the_line --network
+python watch.py defend_the_line --brain
+```
+
 To also save what the agent sees and does, about once a second, to `logs/trajectories/`:
 ```powershell
 python watch.py defend_the_line --episodes 3 --record
