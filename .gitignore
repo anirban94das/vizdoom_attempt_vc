@@ -11,6 +11,8 @@
 /models/ablation
 /configs
 /viz_renders
+/videos
+/models/snapshots
 __pycache__/
 _vizdoom.ini
 output.log
