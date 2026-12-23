@@ -49,12 +49,13 @@ FPS = 30
 class Network:
     """The circles and lines, without text and frames."""
 
-    def __init__(self, shapes: dict[str, tuple[int, ...]], buttons: int, wires: list[tuple], size: tuple[int, int]):
+    def __init__(self, shapes: dict[str, tuple[int, ...]], buttons: int, wires: list[tuple], size: tuple[int, int], name_room: int):
+        """name_room: pixels on the right for the names of the buttons."""
         self.width, self.height = size
         self.shapes, self.buttons = shapes, buttons
         self.names = [name for name in LAYERS if name in shapes]
         self.frame_size = int(min(120, self.width * 0.13))
-        self._place()
+        self._place(name_room)
         self.shown = {name: np.zeros(self._drawn_shape(name), np.float32) for name in self.names}
         self.goal = {name: np.zeros_like(shown) for name, shown in self.shown.items()}
         self.peak = dict.fromkeys(self.names, 1e-6)
@@ -79,11 +80,11 @@ class Network:
         """Which circle each neuron is drawn in."""
         return neurons * self._drawn_shape(name)[0] // int(np.prod(self.shapes[name]))
 
-    def _place(self) -> None:
+    def _place(self, name_room: int) -> None:
         """Sets each layer's circles (x, y), their radius and the layer's middle x."""
         self.circles, self.radius, self.middle, self.top = {}, {}, {}, {}
         columns = [name for name in self.names if name != "senses"]
-        left, right = 16 + self.frame_size, self.width - 128  # button names on the right
+        left, right = 16 + self.frame_size, self.width - name_room
         room = self.height - TOP - BOTTOM
         for i, name in enumerate(columns, 1):
             self.middle[name] = left + (right - left) * i / len(columns)
@@ -219,7 +220,8 @@ class Window:
         self.screen = pygame.display.set_mode(size)
         self.small = pygame.font.SysFont("segoeui,dejavusans,arial", 12)
         self.big = pygame.font.SysFont("segoeui,dejavusans,arial", 20, bold=True)
-        self.network = Network(shapes, len(buttons), wires, size)
+        longest = max(self.small.size(self._button_text(name, 1))[0] for name in buttons)
+        self.network = Network(shapes, len(buttons), wires, size, name_room=longest + 34)
         self.shapes = shapes
         self.sound = "senses" in shapes and shapes["senses"][0] > 1000
         self.step = None
@@ -289,6 +291,10 @@ class Window:
                     pygame.draw.aaline(self.screen, blue, box.center, (circles[which][0] - radius, circles[which][1]))
         pygame.draw.rect(self.screen, blue, (x, top, size, size), 1)
 
+    @staticmethod
+    def _button_text(name: str, chance: float) -> str:
+        return f"{name.replace('_', ' ').lower()} {chance:.0%}"
+
     def _draw_buttons(self) -> None:
         """Beside each button's circle its name and how likely it is; a ring around the pressed one."""
         radius = self.network.radius["buttons"]
@@ -297,8 +303,7 @@ class Window:
             pressed = i == self.step["action"]
             if pressed:
                 pygame.draw.circle(self.screen, WHITE, (x, y), radius + 3, 2)
-            text = f"{name.replace('_', ' ').lower()} {chance:.0%}"
-            self._write(self.small, text, WHITE if pressed else QUIET, (x + radius + 8, y - 8))
+            self._write(self.small, self._button_text(name, chance), WHITE if pressed else QUIET, (x + radius + 8, y - 8))
 
 
 def run_window(pipe, window_class, title, buttons, shapes, wires, position, size) -> None:
