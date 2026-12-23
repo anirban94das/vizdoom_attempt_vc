@@ -180,6 +180,18 @@ python watch.py defend_the_line --network
 python watch.py defend_the_line --brain
 ```
 
+To save that as a video (`videos/<level>.mp4`; takes several seconds per second of video):
+```powershell
+python make_network_video.py defend_the_line
+```
+
+To film an agent learning, train a new one that keeps copies on the way, then show them side by
+side. Your saved models aren't touched, but don't run it next to other training:
+```powershell
+python train_snapshots.py basic --keep 25000 --timesteps 100000
+python make_network_video.py basic --models models/snapshots/basic/0.zip models/snapshots/basic/25000.zip models/snapshots/basic/100000.zip
+```
+
 To also save what the agent sees and does, about once a second, to `logs/trajectories/`:
 ```powershell
 python watch.py defend_the_line --episodes 3 --record

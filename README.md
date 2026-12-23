@@ -514,6 +514,8 @@ watch.py                          Watches one level live, reloading its model
                                    before each episode (--episodes N to stop)
 network_view.py                   watch.py --network and --brain: reads the network while it plays
 network_window.py                 The window that draws it layer by layer
+make_network_video.py             Films agents and their networks, one or several side by side
+train_snapshots.py                Trains a new agent and keeps copies on the way, to film it learning
 brain_window.py, brain_shape.py   The window that draws it as a brain, and where each neuron sits
 watch_all.py                      Watch playlist: every trained level in turn,
                                    N episodes each, summary table at the end

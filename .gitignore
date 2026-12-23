@@ -11,6 +11,8 @@
 /models/ablation
 /configs
 /viz_renders
+/videos
+/models/snapshots
 __pycache__/
 _vizdoom.ini
 output.log
@@ -22,4 +24,3 @@ logs/trajectories/
 
 # Recorded videos of the agents (large; keep out of git)
 *.mp4
-videos/
