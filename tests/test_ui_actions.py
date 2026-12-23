@@ -93,6 +93,15 @@ class ButtonTest(unittest.TestCase):
         self.assertIn("[watch] script ran\n", self.log())
         self.assertEqual(str(self.app.watch_button["state"]), "normal")
 
+    def test_brain_box_adds_the_flag(self):
+        with mock.patch.object(self.app, "_launch", return_value=None) as launch:
+            self.app.watch_button.invoke()
+            self.app.brain_var.set(True)
+            self.app.watch_button.configure(state="normal")
+            self.app.watch_button.invoke()
+        flags = ["--brain" in call.args[0] for call in launch.call_args_list]
+        self.assertEqual(flags, [False, True])
+
     def test_ablation_command(self):
         with mock.patch.object(self.app, "_launch", return_value=None) as launch:
             self.app.seed_var.set("3")

@@ -115,12 +115,16 @@ def screen_size() -> tuple[int, int]:
     return pygame.display.get_desktop_sizes()[0]
 
 
-def make_hd_env(level: Level, render_mode: str | None = None, **kwargs) -> gym.Env:
-    """level's game with an HdView. render_mode is ignored: the view is the window."""
+def make_hd_env(
+    level: Level, render_mode: str | None = None, room_beside: int = 0, **kwargs
+) -> gym.Env:
+    """level's game with an HdView. render_mode is ignored: the view is the window.
+    room_beside: pixels of screen width to leave free for another window."""
+    screen_width, screen_height = screen_size()
     view = replace(level, extra_inputs=False).make_env(  # else the markings are drawn too
         render_mode="human",
         frame_skip=1,
-        screen_resolution=biggest_that_fits(*screen_size()),
+        screen_resolution=biggest_that_fits(screen_width - room_beside, screen_height),
         # Two games in one process must not share a settings file.
         doom_config_path=str(CONFIG_DIR / f"vizdoom_{os.getpid()}_hd.ini"),
         **kwargs,

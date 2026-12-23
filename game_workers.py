@@ -22,7 +22,7 @@ from envs.worker import run_worker
 
 
 @contextmanager
-def _light_start():
+def light_start():
     """Processes started inside this don't run the main script again, and
     reserve memory for one numpy math thread instead of one per CPU thread
     (about 490 MB each on a 16-thread CPU)."""
@@ -51,7 +51,7 @@ class GameWorkers(SubprocVecEnv):
         pickled = [cloudpickle.dumps(env_fn) for env_fn in env_fns]
         context = multiprocessing.get_context("spawn")
         self.remotes, self.processes = [], []
-        with _light_start():
+        with light_start():
             for rank, env_fn in enumerate(pickled):
                 remote, work_remote = context.Pipe()
                 action_seed = None if seed is None else seed + rank

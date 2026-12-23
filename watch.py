@@ -5,11 +5,13 @@
     python watch.py health_gathering --no-hd
     python watch.py my_way_home --model models/human/ppo_my_way_home.zip
     python watch.py defend_the_line --episodes 3 --record
+    python watch.py defend_the_line --brain
 
 Loads the newest saved model before every episode, so it can run next to
 train.py in a second terminal. The picture is large and smooth, which takes a
 second game; --no-hd shows the agent's own small one instead. To watch every level in turn, use watch_all.py.
 --record saves what the agent sees and does every second, see trajectory_log.py.
+--brain draws the agent's network as a brain in a second window, see brain_view.py.
 """
 
 import argparse
@@ -45,6 +47,10 @@ def main() -> None:
         "--record-every", type=int, default=9, metavar="N",
         help="agent steps between records (default 9, about a second)",
     )
+    parser.add_argument(
+        "--brain", action="store_true",
+        help="also draw the agent's network as a brain, live, in a window beside the game",
+    )
     args = parser.parse_args()
     if args.summary_json and args.episodes is None:
         parser.error("--summary-json needs --episodes")
@@ -53,10 +59,15 @@ def main() -> None:
     if args.skill is not None and args.level.skill is None:
         parser.error(f"{args.level.key} has no --skill setting")
     make_env = args.level.make_env
+    brain, room_beside = None, 0
+    if args.brain:
+        from brain_view import brain_beside_game
+
+        brain, room_beside = brain_beside_game(args.level.key)
     if args.hd and not args.level.sound:
         from envs.hd_view import make_hd_env
 
-        make_env = partial(make_hd_env, args.level)
+        make_env = partial(make_hd_env, args.level, room_beside=room_beside)
     if args.record is not None:
         from trajectory_log import default_record_dir, recording_env
 
@@ -70,6 +81,7 @@ def main() -> None:
         n_stack=args.level.n_stack,
         max_episodes=args.episodes,
         summary_path=args.summary_json,
+        brain=brain,
     )
 
 

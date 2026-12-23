@@ -67,7 +67,7 @@ class TrainingLauncher(ButtonActions, tk.Tk):
         super().__init__()
         self.title("ViZDoom Training Launcher")
         # Wide enough for the full top-row button set (incl. Export/Import).
-        self.geometry("1280x600")
+        self.geometry("1350x600")
 
         self._init_state()
         self._build_menu()
@@ -122,6 +122,16 @@ class TrainingLauncher(ButtonActions, tk.Tk):
 
         self.watch_button = ttk.Button(top, text="Watch Agent", command=self._start_watching)
         self.watch_button.pack(side="left", padx=(16, 4))
+
+        # Also used by Watch All.
+        self.brain_var = tk.BooleanVar(value=False)
+        brain_box = ttk.Checkbutton(top, text="Brain", variable=self.brain_var)
+        brain_box.pack(side="left", padx=4)
+        Tooltip(
+            brain_box,
+            "While watching, also draw the agent's network as a brain in a second window: every "
+            "neuron lights up as it fires, and threads show what led to the chosen button.",
+        )
 
         self.stop_watch_button = ttk.Button(
             top, text="Stop Watching", command=self._stop_watching, state="disabled"

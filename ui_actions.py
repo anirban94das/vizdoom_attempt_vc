@@ -416,6 +416,8 @@ class ButtonActions:
 
         level = level or self.level_var.get()
         command = [self.python_exe, *LEVELS[level].watch_command, *(extra_args or [])]
+        if self.brain_var.get():
+            command.append("--brain")
         self.watch_process = self._launch(command, self._on_watch_process_done, prefix="[watch] ")
 
         self.stop_watch_button.configure(state="normal")
