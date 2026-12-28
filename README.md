@@ -422,6 +422,14 @@ The picture you see comes from a second copy of the game with the same seed and 
 
 Each episode prints a one-line score, e.g. `[episode 2/3] reward 357.0 (shaped) | kills 13 (credited 13) | hits 17 | dmg taken 105 | cells 2`.
 
+`--record` writes one line about every second (health, ammo, position, recent actions, what's in view) plus a picture to `logs/trajectories/<level>/<date_time>/`. `llm_planner.py` then asks a small local language model for one order per line (`EXPLORE`, `ENGAGE`, `RETREAT`, `FIND_HEALTH` or `FIND_AMMO`), times each answer and compares it with simple rules. The orders don't reach the game:
+
+```powershell
+python llm_planner.py --rules-only            # the newest recording, only the simple rules
+ollama pull qwen2.5:1.5b                      # or use LM Studio: --url http://localhost:1234/v1
+python llm_planner.py --model qwen2.5:1.5b
+```
+
 Watch every trained level back-to-back (the same thing as the UI's **Watch All...**). Levels without a model are skipped, and a summary table prints at the end:
 
 ```powershell
@@ -562,6 +570,8 @@ docs/guide/                       Its pictures, made by make_guide_pictures.py a
                                    find_neurons.py
 all_levels.py                     One agent for all 11 screen levels: train,
                                    score, watch
+llm_planner.py                    Asks a local language model for orders on the
+                                   recordings below, offline (item 7)
 trajectory_log.py                 What watch.py --record saves
 docs/cnn_vision/                  Committed output of the above, shown in
                                    the "What the CNN sees" section
@@ -666,7 +676,7 @@ Candidate next steps, roughly in value-per-effort order. See `CLAUDE.md` → "Fu
 | 4 | **Recurrent policy** (`sb3_contrib.RecurrentPPO`, `CnnLstmPolicy`) for `my_way_home`, `health_gathering_supreme`, full levels — **built, mixed results**: `<level>_memory` (see Usage). Promising on `health_gathering_supreme` (1817, 1771, 1302 against 1582), no clear gain on `my_way_home` (see Status); details in `CLAUDE.md` → "Design note for item 4" | Four stacked frames can't remember which corridor was already visited |
 | 5 | **Curriculum for full levels** — start skill 1 / short timeout / near the exit, raise difficulty as eval success climbs. **Planned for `doom_E1M1`**: learn it backwards, from beside the exit switch to the real start. **Stage 1 works** (`doom_E1M1_stage1`): three of three agents press the switch every time. With a stage in between that starts at the exit room's door (`doom_E1M1_door`), stage 2 (`doom_E1M1_stage2`) works too: from the room before the exit room, three agents finish 45, 31 and 48 of 52 tries, against 2, 17 and 2 without it. Stage 3 (`doom_E1M1_stage3`), which starts two rooms before the exit room, doesn't work yet: training on it made the agents forget stage 2. Stage 4 (`doom_E1M1_stage4`), one room further back, continues from a stage 3 agent and finished 0 of 100 tries, so stage 3 has to be fixed first. The plan is in `CLAUDE.md` → "Design note for item 5" | A from-scratch agent never sees the +1000 exit reward on E1M1 otherwise |
 | 6 | **Game-variable HUD vector alongside pixels** — **built, clear gain on all five levels compared**: `<level>_extra` adds health, armor, ammo, weapon and enemy/pickup markings (see Usage and Status) | Stops the CNN having to learn to read on-screen numbers |
-| 7 | **Option B groundwork: log text state summaries + screenshots** — **recording built**: `watch.py --record` saves health, ammo, position, recent actions, what's on screen and a picture every second, to `logs/trajectories/`. Not built yet: trying a local language model on them | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
+| 7 | **Option B groundwork: log text state summaries + screenshots** — **recording built**: `watch.py --record` saves health, ammo, position, recent actions, what's on screen and a picture every second, to `logs/trajectories/`. **Offline test built**: `llm_planner.py` asks a small local language model for an order at each moment, times it and compares it with simple rules. Not tried with a real model yet, and the orders don't reach the game | Lets LLM-planner prompts and latency be prototyped offline before anything touches the control loop |
 | 8 | **Learn from a human first** — **built, solved `my_way_home`**: six minutes of a person's play, then 300k steps of training (see Status). It didn't work on `deadly_corridor` (14 rounds) or `predict_position` (10 hits), where the copies only ran forward or did nothing. `record_human.py` (you play), `copy_human.py` (a new agent learns to press your buttons), then `train.py <level> --from-human` | Skips the random-wandering phase; most useful where the goal is hard to find by chance, like `my_way_home` |
 | 9 | **Experiment hygiene** — eval-episode MP4s, ~~`--seed` flag~~ (**done**), ~~results table~~ (**done**: `results.py`) | Keeps many experiments comparable |
 | 10 | ~~**Fix multi-worker stalls**~~ — done with a 1 ms Windows timer; a fresh benchmark confirmed `N_ENVS = 12` (14 didn't fit in memory) | About 2.8x faster training on `basic` |
