@@ -570,9 +570,9 @@ docs/guide/                       Its pictures, made by make_guide_pictures.py a
                                    find_neurons.py
 all_levels.py                     One agent for all 11 screen levels: train,
                                    score, watch
+llm_planner.py                    Asks a local language model for orders on the
+                                   recordings below, offline (item 7)
 trajectory_log.py                 What watch.py --record saves
-llm_planner.py                    Asks a local language model for orders on those
-                                   recordings, offline (item 7 below)
 docs/cnn_vision/                  Committed output of the above, shown in
                                    the "What the CNN sees" section
 viz_renders/                      Gitignored output of train_ui.py's
