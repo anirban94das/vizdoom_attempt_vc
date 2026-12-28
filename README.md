@@ -2,6 +2,10 @@
 
 A neural network that plays DOOM, trained with reinforcement learning on top of [ViZDoom](https://github.com/Farama-Foundation/ViZDoom) — every single-player training scenario, plus full DOOM / DOOM II game levels.
 
+[![Watch the video: a small neural network playing DOOM](https://img.youtube.com/vi/FZ8zofpBnDg/maxresdefault.jpg)](https://www.youtube.com/watch?v=FZ8zofpBnDg)
+
+*Click the picture to watch the video on YouTube.*
+
 ## Approach
 
 The agent is a CNN policy trained with **PPO** (via `stable-baselines3`) directly on preprocessed screen pixels — there is no LLM in the control loop. That was a deliberate choice: ViZDoom makes a decision roughly every 30ms, which is far faster than any local LLM can generate, and a text-only model can't see the screen without adding even more latency. A future phase may add an LLM as a *high-level* planner (issuing directives like `EXPLORE` / `RETREAT` every second or two) sitting on top of this policy, but that only makes sense once the low-level controller already works — so this repo focuses on that first.
